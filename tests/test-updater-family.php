@@ -1162,6 +1162,30 @@ $GLOBALS['__dl_log'] = [];
 $res = attempt( static fn() => pre_download( false, pkg( 'jpkcom-vcs', 'v9.0.0' ), update_extra( F_VCS ) ), $err );
 chk( 'VCS checkout: an update through a stale row is refused before any download', $res instanceof WP_Error && 'no_package' === $res->get_error_code() && [] === $GLOBALS['__dl_log'], $err ?? show( $res ) );
 
+// In a Git worktree or submodule `.git` is a FILE ("gitdir: …"), not a directory.
+// WordPress 7.2 counts both (WP_Automatic_Updater::is_vcs_checkout() uses
+// file_exists()); updater 1.5.0 asked is_dir() and offered such a checkout the
+// release ZIP, which would have replaced the working tree.
+$wt_file = 'jpkcom-worktree/jpkcom-worktree.php';
+make_plugin( $wt_file, 'https://github.com/JPKCom/jpkcom-worktree', '1.0.0' );
+file_put_contents( WP_PLUGIN_DIR . '/jpkcom-worktree/.git', "gitdir: /elsewhere/.git/worktrees/jpkcom-worktree\n" );
+$GLOBALS['__offer']['jpkcom-worktree'] = '9.0.0';
+reset_world();
+seed_caches();
+$GLOBALS['__st'][ cache_key( 'jpkcom-worktree' ) ] = manifest_object( 'jpkcom-worktree' );
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+$r = attempt( static fn() => read_transient( stored_transient() ), $err );
+$e = entry_of( $r, 'response', $wt_file );
+chk( 'Git worktree (.git file): told about the release, without a package', null !== $e && '9.0.0' === ( $e->new_version ?? null ) && '' === ( $e->package ?? null ), $err ?? show( $r->response ?? null ) );
+$res = attempt( static fn() => apply_filters( 'plugins_api', false, 'plugin_information', (object) [ 'slug' => 'jpkcom-worktree' ] ), $err );
+chk( 'Git worktree (.git file): View details has no download link', is_object( $res ) && '' === ( $res->download_link ?? null ), $err ?? show( $res ) );
+$GLOBALS['__dl_log'] = [];
+$res = attempt( static fn() => pre_download( false, pkg( 'jpkcom-worktree', 'v9.0.0' ), update_extra( $wt_file ) ), $err );
+chk( 'Git worktree (.git file): an update through a stale row is refused before any download', $res instanceof WP_Error && 'no_package' === $res->get_error_code() && [] === $GLOBALS['__dl_log'], $err ?? show( $res ) );
+@unlink( WP_PLUGIN_DIR . '/jpkcom-worktree/.git' );
+remove_plugin( $wt_file );
+unset( $GLOBALS['__offer']['jpkcom-worktree'] );
+
 // Every regex literal in the class compiles (a delimiter inside a character class does not).
 $src = (string) file_get_contents( $updater_file );
 $found_all = preg_match_all( "{'([~/#])\\^.*?\\1[a-zA-Z]*'}", $src, $lits );

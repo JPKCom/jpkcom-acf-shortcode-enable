@@ -25,6 +25,9 @@
  * PHP Version: 8.3+
  * WordPress Version: 6.9+ (matches the plugin header)
  *
+ * @since 1.5.1 A plugin directory whose `.git` is a file (Git worktree or
+ *              submodule) counts as a version-control checkout, as in
+ *              WordPress 7.2's automatic updater
  * @since 1.5.0 Family updates: every JPKCom plugin carries this class, the copy
  *              with the highest UPDATER_VERSION is elected leader and serves all
  *              installed JPKCom plugins (active and inactive); package URLs are
@@ -71,7 +74,7 @@ final class JPKComGitPluginUpdater {
      * Version of this updater implementation. Decides the leader election, so it
      * must be raised with every change to the family logic.
      */
-    public const UPDATER_VERSION = '1.5.0';
+    public const UPDATER_VERSION = '1.5.1';
 
     /**
      * Global registry shared by all copies (each copy lives in its own namespace,
@@ -433,8 +436,13 @@ final class JPKComGitPluginUpdater {
      * Whether a plugin directory is a version-control checkout.
      *
      * Updating one replaces the directory and deletes the working tree, so such a
-     * member is never offered an update. Same rule and filter as core's
-     * automatic updater.
+     * member is never offered an update. Same markers and filter as core's
+     * automatic updater, checked with file_exists() like core since WordPress
+     * 7.2: in a Git worktree or submodule `.git` is a file ("gitdir: …"), and
+     * is_dir() missed it (updater 1.5.0 offered such a checkout the release ZIP).
+     * Unlike core, the parent directories are not searched: a site repository
+     * that contains wp-content is updated through WordPress like any other
+     * install; only the plugin's own checkout is protected.
      *
      * @param string $dir Absolute plugin directory.
      * @return bool
@@ -442,7 +450,7 @@ final class JPKComGitPluginUpdater {
     private function is_vcs_checkout( string $dir ): bool {
         $is_vcs = false;
         foreach ( [ '.git', '.svn', '.hg', '.bzr' ] as $vcs_dir ) {
-            if ( is_dir( $dir . '/' . $vcs_dir ) ) {
+            if ( file_exists( $dir . '/' . $vcs_dir ) ) {
                 $is_vcs = true;
                 break;
             }
