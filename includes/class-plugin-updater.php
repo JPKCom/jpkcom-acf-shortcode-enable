@@ -25,6 +25,12 @@
  * PHP Version: 8.3+
  * WordPress Version: 6.9+ (matches the plugin header)
  *
+ * @since 1.5.2 No DNS lookup outside a real request (every copy resolved the
+ *              manifest host once per page view); an install, an update (clicked
+ *              or `wp plugin update <plugin>`) and the details window ask again
+ *              after a failed fetch and report an unreachable manifest as such,
+ *              not as a security problem; "Check again" on the Updates screen
+ *              fetches the manifests again
  * @since 1.5.1 A plugin directory whose `.git` is a file (Git worktree or
  *              submodule) counts as a version-control checkout, as in
  *              WordPress 7.2's automatic updater
@@ -74,7 +80,7 @@ final class JPKComGitPluginUpdater {
      * Version of this updater implementation. Decides the leader election, so it
      * must be raised with every change to the family logic.
      */
-    public const UPDATER_VERSION = '1.5.1';
+    public const UPDATER_VERSION = '1.5.2';
 
     /**
      * Global registry shared by all copies (each copy lives in its own namespace,
@@ -111,11 +117,24 @@ final class JPKComGitPluginUpdater {
     /** Host-wide breaker: one dead or slow github.io must not cost a timeout per plugin. */
     private const HOST_FAIL_KEY = 'jpk_git_update_host_fail';
 
-    /** Uncached manifest fetches allowed per request while rendering update data. */
+    /** Manifest fetches allowed per request while rendering update data. */
     private const READ_FETCH_BUDGET = 5;
 
     /** A successful fetch slower than this (seconds) also trips the host breaker. */
     private const SLOW_FETCH_SECONDS = 3.0;
+
+    /**
+     * "Check again" starts no further fetch after this many seconds. The value is
+     * what a cold read may already take before its last fetch: READ_FETCH_BUDGET - 1
+     * fetches just below SLOW_FETCH_SECONDS.
+     */
+    private const RECHECK_SECONDS = 12.0;
+
+    /**
+     * Site transient with the state of "Check again": `at` (time of the click)
+     * and `due` (slugs whose cached manifest still has to be replaced).
+     */
+    private const RECHECK_KEY = 'jpk_git_update_recheck';
 
     /** @var string Plugin slug (directory name) */
     private string $plugin_slug;
@@ -150,8 +169,14 @@ final class JPKComGitPluginUpdater {
     /** @var int Uncached manifest fetches made by the read filter in this request */
     private int $read_fetches = 0;
 
-    /** @var array<string, bool> Per-request memo of wp_http_validate_url() results */
-    private array $validated_urls = [];
+    /** @var bool Whether the manifest host failed to answer an action in this request */
+    private bool $host_failed = false;
+
+    /** @var array<string, bool> Members whose clicked update already asked for the manifest in this request */
+    private array $asked = [];
+
+    /** @var array{at: int, due: list<string>}|null Per-request copy of the "Check again" state */
+    private ?array $recheck = null;
 
     /**
      * Constructor
@@ -168,9 +193,13 @@ final class JPKComGitPluginUpdater {
             return;
         }
 
-        // Security: Validate and sanitize manifest URL
-        $manifest_url = esc_url_raw( $manifest_url );
-        if ( ! wp_http_validate_url( $manifest_url ) ) {
+        // Only the plugin's own manifest location is accepted. Compared as text:
+        // this runs in every request, and wp_http_validate_url() resolves the host
+        // name each time, so ten plugins cost ten DNS lookups per page view and,
+        // with a dead resolver, ten timeouts. The address the host resolves to is
+        // checked where it matters, by wp_safe_remote_get() when it is requested.
+        $slug = basename( path: plugin_basename( $plugin_file ), suffix: '.php' );
+        if ( 1 !== preg_match( self::SLUG_PATTERN, $slug ) || sprintf( self::MANIFEST_URL_FORMAT, $slug ) !== $manifest_url ) {
             $this->log( sprintf( 'Invalid manifest URL provided: %s', $manifest_url ) );
             return; // Invalid URL, abort initialization
         }
@@ -191,6 +220,9 @@ final class JPKComGitPluginUpdater {
         add_filter( 'pre_set_site_transient_update_plugins', [$this, 'strip_packages'], PHP_INT_MAX );
         add_action( 'upgrader_process_complete', [$this, 'clear_cache'], 10, 2 );
         add_action( 'deleted_plugin', [$this, 'forget_members'] );
+        // Before core's own check on the same hook (priority 10), which reads the
+        // update transient.
+        add_action( 'load-update-core.php', [$this, 'check_again'], 5 );
         // Late priority: the gate must see what earlier callbacks returned (an old
         // copy's verified file, or a third party's cached package) and verify it,
         // and as little as possible should run after it.
@@ -552,52 +584,73 @@ final class JPKComGitPluginUpdater {
      * Uses a locking mechanism to prevent race conditions when multiple requests
      * try to fetch the manifest simultaneously.
      *
+     * A cached manifest is returned without a request, unless "Check again" marked
+     * it as due. Then a request that may fetch replaces it, and a failed or
+     * postponed fetch still returns the cached one: asking for news must not make
+     * an update disappear that is already known.
+     *
      * @param string $slug         Plugin slug.
      * @param string $manifest_url Manifest URL.
      * @param string $context      'read' (rendering update data: may be denied a
      *                             fetch, counts against the request budget of an
-     *                             interactive request, honours the host breaker)
+     *                             interactive request, honours the host breaker
+     *                             and this plugin's failure marker), 'recheck'
+     *                             ("Check again": like 'read', but always asks and
+     *                             has its own time budget, see check_again())
      *                             or 'action' (install, update, details modal).
-     * @return ?object Decoded manifest or null on failure.
+     * @return ?object Decoded manifest or null when there is none.
      */
     private function get_remote_manifest( string $slug, string $manifest_url, string $context = 'action' ): ?object {
         $cache_key = $this->cache_key_for( $slug );
-        $remote    = get_site_transient( $cache_key );
+        $cached    = get_site_transient( $cache_key );
+        $cached    = is_object( value: $cached ) ? $cached : null;
 
-        if ( is_object( value: $remote ) ) {
-            return $remote;
+        if ( null !== $cached && 'recheck' !== $context && ( 'action' === $context || ! $this->is_due( $slug ) ) ) {
+            return $cached;
         }
 
-        $is_read = 'read' === $context;
+        $is_read = 'action' !== $context;
 
-        if ( $is_read && ( ! $this->may_fetch_on_read() || ( ! $this->is_background() && $this->read_fetches >= self::READ_FETCH_BUDGET ) ) ) {
-            return null;
+        if ( $is_read && ! $this->may_fetch_on_read() ) {
+            return $cached;
+        }
+        if ( 'read' === $context && ! $this->is_background() && $this->read_fetches >= self::READ_FETCH_BUDGET ) {
+            return $cached;
         }
 
         // Negative caching: if a recent fetch failed, stay quiet for a while.
         // Without this guard a slow or unreachable manifest host costs one
         // blocking request per plugin on every admin request that reads the
-        // update transient. The host breaker only holds back rendering; an
-        // update someone just clicked still tries the network.
+        // update transient. Both markers only hold back rendering; an update or
+        // a details window someone just clicked still tries the network.
         // Cron and WP-CLI ignore a breaker tripped only by a slow answer: they
         // are not latency-bound, and honouring it would let them refresh one
         // manifest per run on a slow host.
-        $host_fail = $is_read ? get_site_transient( self::HOST_FAIL_KEY ) : false;
-        if ( get_site_transient( $cache_key . '_fail' ) || ( $host_fail && ! ( 'slow' === $host_fail && $this->is_background() ) ) ) {
-            return null;
+        if ( $is_read ) {
+            $host_fail = get_site_transient( self::HOST_FAIL_KEY );
+            if ( get_site_transient( $cache_key . '_fail' ) || ( $host_fail && ! ( 'slow' === $host_fail && $this->is_background() ) ) ) {
+                return $cached;
+            }
+        }
+
+        // An update of several plugins, clicked or named on the command line, asks
+        // once per plugin: do not wait for a dead host again and again within one
+        // request.
+        if ( $this->host_failed && ( [] !== $this->asked || ! $this->is_background() ) ) {
+            return $cached;
         }
 
         // Race condition prevention: Check if another request is already fetching
         $lock_key = $cache_key . '_lock';
         if ( get_site_transient( $lock_key ) ) {
-            // Another request is fetching, return null to avoid duplicate API calls
-            return null;
+            // Another request is fetching: no duplicate API call.
+            return $cached;
         }
 
         // Acquire lock for 30 seconds
         set_site_transient( $lock_key, true, 30 );
 
-        if ( $is_read ) {
+        if ( 'read' === $context ) {
             ++$this->read_fetches;
         }
 
@@ -614,23 +667,23 @@ final class JPKComGitPluginUpdater {
         // Error handling with logging
         if ( is_wp_error( $response ) ) {
             $this->log( sprintf( 'Failed to fetch manifest from %s - Error: %s', $manifest_url, $response->get_error_message() ) );
-            $this->remember_failure( $cache_key, true );
-            return null;
+            $this->remember_failure( $cache_key, true, ! $is_read );
+            return $cached;
         }
 
         $response_code = (int) wp_remote_retrieve_response_code( $response );
         if ( $response_code !== 200 ) {
             $this->log( sprintf( 'Invalid response code %d from %s', $response_code, $manifest_url ) );
             // A 404 is about this plugin; a 429 or 5xx is about the host.
-            $this->remember_failure( $cache_key, 429 === $response_code || $response_code >= 500 );
-            return null;
+            $this->remember_failure( $cache_key, 429 === $response_code || $response_code >= 500, ! $is_read );
+            return $cached;
         }
 
         $remote = json_decode( json: wp_remote_retrieve_body( $response ) );
         if ( json_last_error() !== JSON_ERROR_NONE || ! is_object( value: $remote ) ) {
             $this->log( sprintf( 'JSON decode error: %s', json_last_error_msg() ) );
-            $this->remember_failure( $cache_key, false );
-            return null;
+            $this->remember_failure( $cache_key, false, ! $is_read );
+            return $cached;
         }
 
         if ( $is_read && ! $this->is_background() && $elapsed > self::SLOW_FETCH_SECONDS ) {
@@ -640,8 +693,99 @@ final class JPKComGitPluginUpdater {
         // Spread the expiry per plugin so the whole family does not go cold in
         // the same request once a day.
         set_site_transient( $cache_key, $remote, DAY_IN_SECONDS + ( crc32( $slug ) % ( 6 * HOUR_IN_SECONDS ) ) );
+        delete_site_transient( $cache_key . '_fail' );
+        if ( $this->is_due( $slug ) ) {
+            $this->set_recheck( $this->recheck()['at'], array_diff( $this->recheck()['due'], [ $slug ] ) );
+        }
 
         return $remote;
+    }
+
+    /**
+     * "Check again" on the Updates screen: ask for every member's manifest now.
+     *
+     * Core's link (update-core.php?force-check=1) only makes core ask
+     * wordpress.org again; the manifests are cached for a day, so a release from
+     * an hour ago stayed invisible. Every member's cached manifest is marked as
+     * due and replaced here, in this request, until RECHECK_SECONDS are used up or
+     * the host breaker trips. What is left stays due and is fetched by the
+     * following requests under the rules of a normal read; a later click starts
+     * with it, so a slow host makes progress instead of repeating the first ones.
+     *
+     * The link is a plain GET without a nonce that any page can point to, hence at
+     * most one run a minute.
+     *
+     * @return void
+     */
+    public function check_again(): void {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Core's own link carries no nonce; see above.
+        if ( empty( $_GET['force-check'] ) || ! current_user_can( 'update_plugins' ) || ! $this->is_leader() ) {
+            return;
+        }
+
+        $last = $this->recheck();
+        if ( time() - $last['at'] < MINUTE_IN_SECONDS ) {
+            return;
+        }
+
+        $manifests = array_column( array: $this->members(), column_key: 'manifest', index_key: 'slug' );
+        $slugs     = array_keys( $manifests );
+        $due       = array_values( array_unique( array_merge( array_intersect( $last['due'], $slugs ), $slugs ) ) );
+
+        $this->set_recheck( time(), $due );
+        delete_site_transient( self::HOST_FAIL_KEY );
+        foreach ( $due as $slug ) {
+            delete_site_transient( $this->cache_key_for( $slug ) . '_fail' );
+        }
+
+        $started = microtime( true );
+        foreach ( $due as $slug ) {
+            if ( microtime( true ) - $started >= self::RECHECK_SECONDS || get_site_transient( self::HOST_FAIL_KEY ) ) {
+                break;
+            }
+            $this->get_remote_manifest( $slug, $manifests[ $slug ], 'recheck' );
+        }
+    }
+
+    /**
+     * Whether "Check again" asked for this manifest and it was not fetched since.
+     *
+     * @param string $slug Plugin slug.
+     * @return bool
+     */
+    private function is_due( string $slug ): bool {
+        return in_array( needle: $slug, haystack: $this->recheck()['due'], strict: true );
+    }
+
+    /**
+     * State of the last "Check again", read once per request.
+     *
+     * @return array{at: int, due: list<string>}
+     */
+    private function recheck(): array {
+        if ( null === $this->recheck ) {
+            $state         = get_site_transient( self::RECHECK_KEY );
+            $this->recheck = [
+                'at'  => is_array( value: $state ) && is_int( value: $state['at'] ?? null ) ? $state['at'] : 0,
+                'due' => is_array( value: $state ) && is_array( value: $state['due'] ?? null ) ? array_values( array_filter( $state['due'], 'is_string' ) ) : [],
+            ];
+        }
+
+        return $this->recheck;
+    }
+
+    /**
+     * Store the state of "Check again".
+     *
+     * Kept for a day: no cached manifest lives much longer anyway.
+     *
+     * @param int           $at  Time of the click.
+     * @param array<string> $due Slugs still to be fetched.
+     * @return void
+     */
+    private function set_recheck( int $at, array $due ): void {
+        $this->recheck = [ 'at' => $at, 'due' => array_values( $due ) ];
+        set_site_transient( self::RECHECK_KEY, $this->recheck, DAY_IN_SECONDS );
     }
 
     /**
@@ -652,11 +796,13 @@ final class JPKComGitPluginUpdater {
      *
      * @param string $cache_key Manifest cache key.
      * @param bool   $host_wide Whether the failure concerns the host, not the plugin.
+     * @param bool   $action    Whether an action asked, not the rendering of update data.
      * @return void
      */
-    private function remember_failure( string $cache_key, bool $host_wide ): void {
+    private function remember_failure( string $cache_key, bool $host_wide, bool $action ): void {
         set_site_transient( $cache_key . '_fail', true, HOUR_IN_SECONDS );
         if ( $host_wide ) {
+            $this->host_failed = $this->host_failed || $action;
             set_site_transient( self::HOST_FAIL_KEY, 'error', 15 * MINUTE_IN_SECONDS );
         }
     }
@@ -665,23 +811,22 @@ final class JPKComGitPluginUpdater {
      * The manifest's download URL, if it is a release asset of this very plugin.
      *
      * Anything else is never handed to WordPress, so the checksum gate always
-     * recognises what this class emits.
+     * recognises what this class emits. Checked as text only, because this runs on
+     * every read of the update transient: the pattern fixes scheme, host, owner,
+     * repository and file name, and download_url() lets wp_http_validate_url()
+     * check the resolved address before it requests anything.
      *
      * @param object $remote Manifest.
      * @param string $slug   Plugin slug.
-     * @return string Validated URL or ''.
+     * @return string Release asset URL or ''.
      */
     private function package_url( object $remote, string $slug ): string {
         $url = is_string( value: $remote->download_url ?? null ) ? $remote->download_url : '';
-        if ( 1 !== preg_match( self::PACKAGE_PATTERN, $url, $match ) || $match[1] !== $slug ) {
+        if ( 1 !== preg_match( self::PACKAGE_PATTERN, $url, $match ) || $match[1] !== $slug || 1 === preg_match( '~[\x00-\x20\x7f]~', $url ) ) {
             return '';
         }
 
-        if ( ! isset( $this->validated_urls[ $url ] ) ) {
-            $this->validated_urls[ $url ] = (bool) wp_http_validate_url( $url );
-        }
-
-        return $this->validated_urls[ $url ] ? $url : '';
+        return $url;
     }
 
     /**
@@ -741,7 +886,7 @@ final class JPKComGitPluginUpdater {
         if ( ! $remote ) {
             return new \WP_Error(
                 'manifest_unavailable',
-                __( 'Security verification failed: the update manifest could not be loaded, so the package cannot be verified.', 'jpkcom-acf-shortcode-enable' )
+                __( 'The update information is not available at the moment. Please try again later.', 'jpkcom-acf-shortcode-enable' )
             );
         }
 
@@ -831,11 +976,12 @@ final class JPKComGitPluginUpdater {
         $info->last_updated     = $this->text( $remote->last_updated ?? null );
         $info->sections         = $sections;
 
-        // Sanitize banner URLs
+        // Banner images are loaded by the administrator's browser, never by this
+        // server, so like the icons they need no lookup of their host.
         $banners = $remote->banners ?? [];
         $info->banners = [];
         foreach ( ( is_object( value: $banners ) || is_array( value: $banners ) ) ? (array) $banners : [] as $key => $url ) {
-            if ( is_string( value: $url ) && wp_http_validate_url( $url ) ) {
+            if ( is_string( value: $url ) && str_starts_with( haystack: $url, needle: 'https://' ) ) {
                 $info->banners[ sanitize_key( (string) $key ) ] = esc_url_raw( $url );
             }
         }
@@ -875,7 +1021,12 @@ final class JPKComGitPluginUpdater {
         }
 
         foreach ( $this->members() as $file => $member ) {
-            $remote = $this->get_remote_manifest( $member['slug'], $member['manifest'], 'read' );
+            $remote    = $this->get_remote_manifest( $member['slug'], $member['manifest'], 'read' );
+            $requested = ! $remote && ! $member['frozen'] && $this->is_update_requested( $file );
+            if ( $requested && ! $this->host_failed && ! isset( $this->asked[ $file ] ) ) {
+                $this->asked[ $file ] = true;
+                $remote               = $this->get_remote_manifest( $member['slug'], $member['manifest'] );
+            }
 
             if ( ! $remote ) {
                 // No manifest at hand: keep whatever is there, but drop an update
@@ -888,6 +1039,13 @@ final class JPKComGitPluginUpdater {
                 }
                 if ( $member['frozen'] ) {
                     $transient->no_update[ $file ] = $this->entry( $member, $member['version'], '', [], '', '', '' );
+                }
+                if ( $requested && ! isset( $transient->response[ $file ] ) ) {
+                    // Without a row core answers "The plugin is at the latest
+                    // version", which nobody knows right now. With this one the
+                    // update reaches the gate, which says what is wrong. It does
+                    // not outlive the request: the next read drops it as caught up.
+                    $transient->response[ $file ] = $this->entry( $member, $member['version'], '', [], '', '', '' );
                 }
                 continue;
             }
@@ -921,6 +1079,72 @@ final class JPKComGitPluginUpdater {
         }
 
         return $transient;
+    }
+
+    /**
+     * Whether this request is an update of this plugin that someone clicked, or
+     * named on the command line of WP-CLI.
+     *
+     * Core deletes the stored update data after every update, failed ones
+     * included. After a failed fetch the row is therefore gone when the button is
+     * clicked again, and as a normal read may not ask for the manifest yet, that
+     * click would never reach the gate. Core checks nonce and capability itself
+     * before it installs anything; here the request only decides whether the
+     * manifest is asked for.
+     *
+     * @param string $file Plugin file.
+     * @return bool
+     */
+    private function is_update_requested( string $file ): bool {
+        if ( defined( 'WP_CLI' ) && WP_CLI ) {
+            return $this->is_named_in_cli_update( $file );
+        }
+
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read only; see above.
+        $action = $_REQUEST['action'] ?? '';
+        $field  = match ( $action ) {
+            'update-plugin', 'upgrade-plugin' => $_REQUEST['plugin'] ?? '',
+            'update-selected'                 => $_REQUEST['plugins'] ?? '',
+            default                           => '',
+        };
+        // phpcs:enable
+        if ( ! is_string( value: $field ) || '' === $field || ! current_user_can( 'update_plugins' ) ) {
+            return false;
+        }
+        $files = 'update-selected' === $action ? explode( separator: ',', string: $field ) : [ $field ];
+
+        return in_array( needle: $file, haystack: array_map( callback: 'trim', array: $files ), strict: true );
+    }
+
+    /**
+     * Whether this process is `wp plugin update <plugin>...` and names this plugin.
+     *
+     * WP-CLI answers "already updated" for a plugin without a row, also when a
+     * failed fetch is the only reason. Not for --all, which is what scheduled
+     * scripts run and which keeps the limits of a read; not for --dry-run, which
+     * would list the row that only carries the error message; not for --version,
+     * which installs from wordpress.org.
+     *
+     * @param string $file Plugin file.
+     * @return bool
+     */
+    private function is_named_in_cli_update( string $file ): bool {
+        $runner = is_callable( [ 'WP_CLI', 'get_runner' ] ) ? \WP_CLI::get_runner() : null;
+        if ( ! is_object( value: $runner ) ) {
+            return false;
+        }
+        // The runner answers through __get() without __isset(): `??` on its
+        // properties would always see null.
+        $args  = $runner->arguments;
+        $flags = $runner->assoc_args;
+        if ( ! is_array( value: $args ) || ! is_array( value: $flags )
+            || 'plugin' !== ( $args[0] ?? '' ) || ! in_array( needle: $args[1] ?? '', haystack: [ 'update', 'upgrade' ], strict: true )
+            || ! empty( $flags['all'] ) || ! empty( $flags['dry-run'] ) || isset( $flags['version'] ) ) {
+            return false;
+        }
+
+        // The spellings WP-CLI itself accepts for a plugin.
+        return [] !== array_intersect( [ $file, dirname( path: $file ), substr( string: $file, offset: 0, length: -4 ) ], array_slice( array: $args, offset: 2 ) );
     }
 
     /**
@@ -1111,7 +1335,7 @@ final class JPKComGitPluginUpdater {
         if ( ! $remote ) {
             return new \WP_Error(
                 'manifest_unavailable',
-                __( 'Security verification failed: the update manifest could not be loaded, so the package cannot be verified.', 'jpkcom-acf-shortcode-enable' )
+                __( 'The update information is not available at the moment. Please try again later.', 'jpkcom-acf-shortcode-enable' )
             );
         }
 
@@ -1144,9 +1368,10 @@ final class JPKComGitPluginUpdater {
         if ( '' === $url ) {
             $url = $this->package_url( $remote, $slug );
             if ( '' === $url ) {
+                $this->log( sprintf( 'Invalid download URL in manifest for %s', $slug ) );
                 return new \WP_Error(
                     'manifest_unavailable',
-                    __( 'Security verification failed: the update manifest could not be loaded, so the package cannot be verified.', 'jpkcom-acf-shortcode-enable' )
+                    __( 'The update information is not available at the moment. Please try again later.', 'jpkcom-acf-shortcode-enable' )
                 );
             }
         }

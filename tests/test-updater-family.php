@@ -21,6 +21,10 @@
  *     php tests/test-updater-family.php
  *     UPDATER_FILE=/path/to/class-plugin-updater.php php tests/test-updater-family.php
  *
+ * UPDATER_OLD_FILE=/path/to/an/older/class-plugin-updater.php (1.5.0 or later)
+ * additionally runs that real file beside the one under test, in both load
+ * orders. Without it only the version number of the older copy is simulated.
+ *
  * @package JPKComPostFilter
  */
 
@@ -154,7 +158,15 @@ function current_user_can( string $cap ): bool {
 	return ! empty( $GLOBALS['__can'][ $cap ] );
 }
 
+/**
+ * Core resolves the host name in here (gethostbyname()), which PHP does not
+ * cache: every call is a DNS lookup, and a timeout when the resolver is dead.
+ */
 function wp_http_validate_url( mixed $url ): string|false {
+	$GLOBALS['__lookups'][] = ( $GLOBALS['__in_request'] ? 'request: ' : 'outside: ' ) . ( is_string( $url ) ? $url : '?' );
+	if ( ! $GLOBALS['__dns'] ) {
+		return false;
+	}
 	if ( ! is_string( $url ) || '' === $url ) {
 		return false;
 	}
@@ -228,6 +240,15 @@ function do_action( string $tag, mixed ...$args ): void {
 	}
 }
 
+// DNS, clock and request state behind the stubs. The copies under test call
+// time(), microtime() and the resolver functions unqualified, so load_copy() can
+// give each namespace its own version of them.
+$GLOBALS['__dns']          = true;
+$GLOBALS['__lookups']      = [];
+$GLOBALS['__in_request']   = false;
+$GLOBALS['__clock']        = 0.0;
+$GLOBALS['__http_seconds'] = 0.0;
+
 // Site transients (expiry recorded, not enforced).
 function get_site_transient( string $key ): mixed {
 	return array_key_exists( $key, $GLOBALS['__st'] ) ? $GLOBALS['__st'][ $key ] : false;
@@ -247,6 +268,13 @@ function delete_site_transient( string $key ): bool {
 // HTTP over fixtures: url => [code, body] | WP_Error. Unknown URLs answer 404.
 function wp_safe_remote_get( string $url, array $args = [] ): array|WP_Error {
 	$GLOBALS['__http_log'][] = $url;
+	$GLOBALS['__clock']     += $GLOBALS['__http_seconds'];
+	$GLOBALS['__in_request'] = true;
+	$valid                   = wp_http_validate_url( $url );
+	$GLOBALS['__in_request'] = false;
+	if ( false === $valid ) {
+		return new WP_Error( 'http_request_failed', 'A valid URL was not provided.' );
+	}
 	$fx = $GLOBALS['__http'][ $url ] ?? [ 404, 'Not Found' ];
 	if ( $fx instanceof WP_Error ) {
 		return $fx;
@@ -264,7 +292,13 @@ function wp_remote_retrieve_body( mixed $r ): string {
 
 // download_url over fixtures: url => bytes.
 function download_url( string $url, int $timeout = 300, bool $signature_verification = false ): string|WP_Error {
-	$GLOBALS['__dl_log'][] = $url;
+	$GLOBALS['__dl_log'][]   = $url;
+	$GLOBALS['__in_request'] = true;
+	$valid                   = wp_http_validate_url( $url );
+	$GLOBALS['__in_request'] = false;
+	if ( false === $valid ) {
+		return new WP_Error( 'http_request_failed', 'A valid URL was not provided.' );
+	}
 	if ( ! isset( $GLOBALS['__downloads'][ $url ] ) ) {
 		return new WP_Error( 'http_404', 'Not Found' );
 	}
@@ -418,6 +452,12 @@ function reset_world(): void {
 	$GLOBALS['__dl_files']  = [];
 	$GLOBALS['__can']       = [ 'update_plugins' => true ];
 	$GLOBALS['__cron']      = false;
+	$GLOBALS['__dns']          = true;
+	$GLOBALS['__lookups']      = [];
+	$GLOBALS['__clock']        = 0.0;
+	$GLOBALS['__http_seconds'] = 0.0;
+	$_GET                      = [];
+	$_REQUEST                  = [];
 	$GLOBALS['__active']    = [
 		WP_PLUGIN_DIR . '/' . F_SELF,
 		WP_PLUGIN_DIR . '/' . F_SECOND,
@@ -461,6 +501,19 @@ function load_copy( string $src, string $from_ns, string $ns, ?string $version )
 	if ( null !== $version ) {
 		$code = (string) preg_replace( "~(const\s+UPDATER_VERSION\s*=\s*)'[^']*'~", '${1}\'' . $version . '\'', $code, 1, $replaced );
 	}
+	$stubs = "<?php\nnamespace {$ns};\n"
+		. "function time(): int { return \\time() + (int) \$GLOBALS['__clock']; }\n"
+		. "function microtime( bool \$as_float = false ): string|float { return \\microtime( true ) + \$GLOBALS['__clock']; }\n";
+	foreach ( [ 'gethostbyname', 'gethostbynamel', 'dns_get_record', 'checkdnsrr' ] as $resolver ) {
+		$stubs .= "function {$resolver}( string \$host ): mixed { \$GLOBALS['__lookups'][] = 'outside: {$resolver} ' . \$host; return \$host; }\n";
+	}
+	if ( 'FamCli' === $ns ) {
+		// This copy runs under WP-CLI; the constant cannot be unset for the others.
+		$stubs .= "const WP_CLI = true;\nfunction defined( string \$constant_name ): bool { return 'WP_CLI' === \$constant_name || \\defined( \$constant_name ); }\n";
+	}
+	file_put_contents( $GLOBALS['__tmp'] . '/copies/' . $ns . '-stubs.php', $stubs );
+	require_once $GLOBALS['__tmp'] . '/copies/' . $ns . '-stubs.php';
+
 	$path = $GLOBALS['__tmp'] . '/copies/' . $ns . '.php';
 	file_put_contents( $path, $code );
 	require_once $path;
@@ -470,6 +523,32 @@ function load_copy( string $src, string $from_ns, string $ns, ?string $version )
 load_copy( $src, $nsm[1], 'FamA', null );           // The file as shipped.
 load_copy( $src, $nsm[1], 'FamTie', null );         // Same UPDATER_VERSION, another plugin.
 $hi_versioned = load_copy( $src, $nsm[1], 'FamHi', '1.10.0' ); // Higher (and not higher as a string).
+
+load_copy( $src, $nsm[1], 'FamLow', '1.5.1' );      // The previous release, by version number only.
+load_copy( $src, $nsm[1], 'FamCli', null );         // Under WP-CLI.
+
+/** WP-CLI as far as the updater asks it. Private properties behind __get() and no __isset(), like the real runner. */
+class WP_CLI_Runner {
+	public function __construct( private array $arguments, private array $assoc_args ) {}
+	public function __get( string $key ): mixed { return $this->$key; }
+}
+class WP_CLI {
+	public static ?WP_CLI_Runner $runner = null;
+	public static function get_runner(): ?WP_CLI_Runner { return self::$runner; }
+}
+
+/** Older copies to run beside the one under test: label => class. */
+$older_copies = [ '1.5.1 (simulated)' => 'FamLow\\JPKComGitPluginUpdater' ];
+$old_file     = (string) getenv( 'UPDATER_OLD_FILE' );
+if ( '' !== $old_file ) {
+	$old_src = (string) @file_get_contents( $old_file );
+	if ( 1 === preg_match( '~^namespace\s+([A-Za-z0-9_\\\\]+)\s*;~m', $old_src, $old_nsm ) ) {
+		load_copy( $old_src, $old_nsm[1], 'FamReal', null );
+		$older_copies[ FamReal\JPKComGitPluginUpdater::UPDATER_VERSION . ' (real file)' ] = 'FamReal\\JPKComGitPluginUpdater';
+	} else {
+		chk( 'UPDATER_OLD_FILE is readable and declares a namespace', false, $old_file );
+	}
+}
 
 const CLS_A   = 'FamA\\JPKComGitPluginUpdater';
 const CLS_TIE = 'FamTie\\JPKComGitPluginUpdater';
@@ -541,14 +620,14 @@ chk( 'no dependency on the Update URI header (no UpdateURI, no update_plugins_)'
 preg_match_all( "~__\(\s*'((?:[^'\\\\]|\\\\.)*)'\s*,\s*'[a-z0-9-]+'\s*\)~", $src, $gm );
 $msgids   = array_values( array_unique( $gm[1] ) );
 $expected = [
-	'Security verification failed: the update manifest could not be loaded, so the package cannot be verified.',
+	'The update information is not available at the moment. Please try again later.',
 	'Security verification failed: the update manifest contains no SHA-256 checksum, so the package cannot be verified.',
 	'Download failed: %s',
 	'Security verification failed: Plugin checksum mismatch. Expected: %1$s, Got: %2$s',
 ];
 sort( $msgids );
 sort( $expected );
-chk( 'exactly the four existing msgids, byte-identical', $msgids === $expected, json_encode( $msgids ) );
+chk( 'exactly the four msgids the catalogues carry, byte-identical', $msgids === $expected, json_encode( $msgids ) );
 chk( 'every __( call is single-line and readable by the catalogue guard', substr_count( $src, '__(' ) === count( $gm[0] ), substr_count( $src, '__(' ) . ' calls, ' . count( $gm[0] ) . ' readable' );
 
 $pattern = attempt( static fn() => ( new ReflectionClassConstant( CLS_A, 'PACKAGE_PATTERN' ) )->getValue(), $err );
@@ -1213,6 +1292,398 @@ if ( '' === $lit ) {
 	echo "  SKIP  manifest URL literal (no main file next to UPDATER_FILE)\n";
 } else {
 	chk( 'the main file\'s manifest_url literal is https://jpkcom.github.io/<slug>/plugin_<slug>.json', "https://jpkcom.github.io/{$slug}/plugin_{$slug}.json" === $lit, $lit );
+}
+
+// ===========================================================================
+section( 'No DNS lookup outside a real request (1.5.2)' );
+
+// Core calls gethostbyname() in wp_http_validate_url(). Up to 1.5.1 the
+// constructor called that in every request, for every JPKCom plugin.
+reset_world();
+seed_caches();
+$a   = copy_for( CLS_A, F_SELF, '1.4.6' );
+$tie = copy_for( CLS_TIE, F_SECOND, '3.0.0' );
+chk( 'constructing copies resolves no host name', [] === $GLOBALS['__lookups'], json_encode( $GLOBALS['__lookups'] ) );
+$GLOBALS['__st'][ cache_key( 'jpkcom-vcs' ) ] = manifest_object( 'jpkcom-vcs' );
+$r = attempt( static fn() => read_transient( stored_transient() ), $err );
+chk( 'reading the update transient from cached manifests resolves no host name', [] === $GLOBALS['__lookups'] && pkg( 'jpkcom-alpha', 'v1.1.0' ) === ( entry_of( $r, 'response', F_ALPHA )->package ?? null ), $err ?? json_encode( $GLOBALS['__lookups'] ) );
+$GLOBALS['__st'][ cache_key( 'jpkcom-alpha' ) ] = manifest_object( 'jpkcom-alpha', [ 'banners' => [ 'low' => 'https://jpkcom.github.io/jpkcom-alpha/low.avif', 'high' => 'javascript:alert(1)', 'http' => 'http://jpkcom.github.io/x.png', 'odd' => [ 'x' ] ] ] );
+$GLOBALS['__lookups'] = [];
+$res = attempt( static fn() => apply_filters( 'plugins_api', false, 'plugin_information', (object) [ 'slug' => 'jpkcom-alpha' ] ), $err );
+chk( 'View details from a cached manifest resolves no host name (package, banners, icons)', is_object( $res ) && [] === $GLOBALS['__lookups'], $err ?? json_encode( $GLOBALS['__lookups'] ) );
+chk( 'View details: https banners only', is_object( $res ) && [ 'low' => 'https://jpkcom.github.io/jpkcom-alpha/low.avif' ] === ( $res->banners ?? null ), json_encode( $res->banners ?? null ) );
+
+// A dead resolver: the copies still register, cached updates stay on offer, and
+// nothing is installed without the check at request time.
+reset_world();
+seed_caches();
+$GLOBALS['__dns'] = false;
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+$r = attempt( static fn() => read_transient( stored_transient() ), $err );
+chk( 'dead resolver: the copy registers and serves cached manifests', null !== entry_of( $r, 'response', F_ALPHA ), $err ?? show( $r->response ?? null ) );
+$GLOBALS['__dl_files'] = [];
+$res = attempt( static fn() => pre_download( false, '', update_extra( F_ALPHA ) ), $err );
+chk( 'dead resolver: the gate is in place and the update fails instead of passing unverified', $res instanceof WP_Error && [] === $GLOBALS['__dl_files'], $err ?? show( $res ) );
+
+// Not less strict where a request is made.
+reset_world();
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+attempt( static fn() => pre_download( false, '', update_extra( F_ALPHA ) ), $err );
+chk( 'install: manifest and package URL are both validated by the request itself', [ 'request: ' . manifest_url( 'jpkcom-alpha' ), 'request: ' . pkg( 'jpkcom-alpha', 'v1.1.0' ) ] === $GLOBALS['__lookups'], $err ?? json_encode( $GLOBALS['__lookups'] ) );
+
+// The constructor accepts the plugin's own manifest location and nothing else.
+foreach ( [
+	'another host'        => 'https://evil.example/jpkcom-post-filter/plugin_jpkcom-post-filter.json',
+	'http'                => 'http://jpkcom.github.io/jpkcom-post-filter/plugin_jpkcom-post-filter.json',
+	'another plugin'      => manifest_url( 'jpkcom-alpha' ),
+	'user info'           => 'https://jpkcom.github.io@evil.example/jpkcom-post-filter/plugin_jpkcom-post-filter.json',
+	'a trailing newline'  => manifest_url( 'jpkcom-post-filter' ) . "\n",
+	'an empty string'     => '',
+] as $what => $url ) {
+	reset_world();
+	attempt( static fn() => new ( CLS_A )( WP_PLUGIN_DIR . '/' . F_SELF, '1.4.6', $url ), $err );
+	chk( "manifest URL refused: {$what}", null === $err && empty( $GLOBALS[ REGISTRY_KEY ] ) && [] === $GLOBALS['__hooks'], $err ?? json_encode( $GLOBALS[ REGISTRY_KEY ] ?? null ) );
+}
+
+// Control characters cannot come through the tag part of the package pattern.
+foreach ( [ "v1\x00", "v1\n", 'v1 x', "v1\x7f" ] as $tag ) {
+	reset_world();
+	seed_caches();
+	$GLOBALS['__st'][ cache_key( 'jpkcom-alpha' ) ] = manifest_object( 'jpkcom-alpha', [ 'download_url' => pkg( 'jpkcom-alpha', $tag ) ] );
+	$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+	$r = attempt( static fn() => read_transient( stored_transient() ), $err );
+	chk( 'package URL with ' . json_encode( $tag ) . ' in the tag is not offered', is_object( $r ) && null === entry_of( $r, 'response', F_ALPHA ), $err ?? show( $r->response ?? null ) );
+}
+
+// ===========================================================================
+section( 'An action after a failed fetch asks again (1.5.2)' );
+
+reset_world();
+$GLOBALS['__http'][ manifest_url( 'jpkcom-alpha' ) ] = [ 404, 'Not Found' ];
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+attempt( static fn() => read_transient( stored_transient() ), $err );
+chk( 'precondition: the failed read left a failure marker', false !== get_site_transient( cache_key( 'jpkcom-alpha' ) . '_fail' ) );
+$GLOBALS['__http_log'] = [];
+attempt( static fn() => read_transient( stored_transient() ), $err );
+chk( 'a further read respects the failure marker', ! in_array( manifest_url( 'jpkcom-alpha' ), $GLOBALS['__http_log'], true ), json_encode( $GLOBALS['__http_log'] ) );
+
+// Still down: refused, in neutral words.
+$details = static fn() => apply_filters( 'plugins_api', false, 'plugin_information', (object) [ 'slug' => 'jpkcom-alpha' ] );
+foreach ( [ 'View details' => $details, 'update' => static fn() => pre_download( false, '', update_extra( F_ALPHA ) ), 'install by URL' => static fn() => pre_download( false, pkg( 'jpkcom-alpha', 'v1.1.0' ), [ 'type' => 'plugin', 'action' => 'install' ] ) ] as $what => $call ) {
+	$GLOBALS['__http_log'] = [];
+	$GLOBALS['__dl_log']   = [];
+	$res = attempt( $call, $err );
+	chk( "{$what} while the manifest is missing: asks once, refuses, downloads nothing", $res instanceof WP_Error && 'manifest_unavailable' === $res->get_error_code() && [ manifest_url( 'jpkcom-alpha' ) ] === $GLOBALS['__http_log'] && [] === $GLOBALS['__dl_log'], ( $err ?? show( $res ) ) . json_encode( $GLOBALS['__http_log'] ) );
+	chk( "{$what} while the manifest is missing: the message does not claim a security problem", $res instanceof WP_Error && ! str_contains( $res->get_error_message(), 'Security' ), $res instanceof WP_Error ? $res->get_error_message() : show( $res ) );
+}
+
+// Back again, within the hour.
+$GLOBALS['__http'][ manifest_url( 'jpkcom-alpha' ) ] = [ 200, (string) json_encode( manifest_array( 'jpkcom-alpha' ) ) ];
+$res = attempt( $details, $err );
+chk( 'View details works as soon as the host answers again', is_object( $res ) && '1.1.0' === ( $res->version ?? null ), $err ?? show( $res ) );
+chk( 'the successful fetch removes the failure marker', false === get_site_transient( cache_key( 'jpkcom-alpha' ) . '_fail' ) );
+delete_site_transient( cache_key( 'jpkcom-alpha' ) );
+set_site_transient( cache_key( 'jpkcom-alpha' ) . '_fail', true, HOUR_IN_SECONDS );
+$res = attempt( static fn() => pre_download( false, '', update_extra( F_ALPHA ) ), $err );
+chk( 'a clicked update works as soon as the host answers again, and is verified', is_string( $res ) && is_file( $res ) && hash_file( 'sha256', $res ) === hash( 'sha256', zip_bytes( 'jpkcom-alpha', '1.1.0' ) ), $err ?? show( $res ) );
+
+// The lock still prevents a second request beside a running one.
+delete_site_transient( cache_key( 'jpkcom-alpha' ) );
+set_site_transient( cache_key( 'jpkcom-alpha' ) . '_lock', true, 30 );
+$GLOBALS['__http_log'] = [];
+$res = attempt( $details, $err );
+chk( 'an action beside a running fetch sends no second request', $res instanceof WP_Error && [] === $GLOBALS['__http_log'], $err ?? show( $res ) );
+
+// Core deletes the stored update data after an update, failed ones included, so
+// a second click starts without a row. Up to 1.5.1 the answer was then "The
+// plugin is at the latest version."
+$click = static function ( array $request, array $manifest ): mixed {
+	reset_world();
+	$GLOBALS['__http'][ manifest_url( 'jpkcom-alpha' ) ] = $manifest;
+	copy_for( CLS_A, F_SELF, '1.4.6' );
+	$GLOBALS['__st'][ cache_key( 'jpkcom-alpha' ) . '_fail' ] = true;
+	$GLOBALS['__st']['jpk_git_update_host_fail']              = 'error';
+	$_REQUEST = $request;
+	return attempt( static fn() => read_transient( (object) [ 'response' => [], 'no_update' => [] ] ), $GLOBALS['__click_err'] );
+};
+$good = [ 200, (string) json_encode( manifest_array( 'jpkcom-alpha' ) ) ];
+$asks = static fn(): int => count( array_keys( $GLOBALS['__http_log'], manifest_url( 'jpkcom-alpha' ), true ) );
+foreach ( [
+	'AJAX update'     => [ 'action' => 'update-plugin', 'plugin' => F_ALPHA ],
+	'update.php'      => [ 'action' => 'upgrade-plugin', 'plugin' => F_ALPHA ],
+	'bulk update.php' => [ 'action' => 'update-selected', 'plugins' => F_BETA . ',' . F_ALPHA ],
+] as $what => $request ) {
+	$r = $click( $request, $good );
+	chk( "{$what} clicked again after a failure: the row is back", pkg( 'jpkcom-alpha', 'v1.1.0' ) === ( entry_of( $r, 'response', F_ALPHA )->package ?? null ), $GLOBALS['__click_err'] ?? show( $r->response ?? null ) );
+	$r   = $click( $request, [ 404, 'Not Found' ] );
+	$row = entry_of( $r, 'response', F_ALPHA );
+	chk( "{$what} clicked again, manifest still missing: the update reaches the gate, with an empty package", is_object( $row ) && '' === $row->package && 1 === $asks(), $GLOBALS['__click_err'] ?? show( $r->response ?? null ) . $asks() );
+	attempt( static fn() => read_transient( clone $r ), $err );
+	chk( "{$what} asks once per request, however often the transient is read", 1 === $asks(), (string) $asks() );
+	$_REQUEST = [];
+	$r        = attempt( static fn() => read_transient( $r ), $err );
+	chk( "{$what}: the helper row is gone with the next read", null === entry_of( $r, 'response', F_ALPHA ), $err ?? show( $r->response ?? null ) );
+}
+foreach ( [
+	'another plugin'    => [ 'action' => 'update-plugin', 'plugin' => F_BETA ],
+	'another action'    => [ 'action' => 'activate', 'plugin' => F_ALPHA ],
+	'an array as value' => [ 'action' => 'update-plugin', 'plugin' => [ F_ALPHA ] ],
+	'an array as action' => [ 'action' => [ 'update-plugin' ], 'plugin' => F_ALPHA ],
+] as $what => $request ) {
+	$r = $click( $request, $good );
+	chk( "no extra fetch for {$what}", 0 === $asks() && null === entry_of( $r, 'response', F_ALPHA ), $GLOBALS['__click_err'] ?? json_encode( $GLOBALS['__http_log'] ) );
+}
+$GLOBALS['__can'] = [];
+$_REQUEST         = [ 'action' => 'update-plugin', 'plugin' => F_ALPHA ];
+attempt( static fn() => read_transient( (object) [ 'response' => [] ] ), $err );
+chk( 'no extra fetch without update_plugins', 0 === $asks(), json_encode( $GLOBALS['__http_log'] ) );
+
+// A bulk update does not wait for a dead host once per plugin.
+reset_world();
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+foreach ( [ 'jpkcom-alpha', 'jpkcom-beta' ] as $slug ) {
+	$GLOBALS['__http'][ manifest_url( $slug ) ] = new WP_Error( 'http_request_failed', 'timeout' );
+}
+$one = attempt( static fn() => pre_download( false, '', update_extra( F_ALPHA ) ), $err );
+$two = attempt( static fn() => pre_download( false, '', update_extra( F_BETA ) ), $err );
+chk( 'dead host: a bulk update tries once per request and refuses both', $one instanceof WP_Error && $two instanceof WP_Error && 'manifest_unavailable' === $two->get_error_code() && 1 === count( $GLOBALS['__http_log'] ), json_encode( $GLOBALS['__http_log'] ) );
+
+// WP-CLI answers "Plugin already updated" for a plugin without a row, also when
+// a failed fetch is the only reason. A plugin named on the command line counts
+// like a click.
+$cli = static function ( array $args, array $flags, mixed $manifest, bool $marker = true ): mixed {
+	reset_world();
+	$GLOBALS['__can'] = []; // WP-CLI usually runs without a user.
+	foreach ( [ 'jpkcom-alpha', 'jpkcom-beta' ] as $slug ) {
+		$GLOBALS['__http'][ manifest_url( $slug ) ] = is_array( $manifest ) && 200 === $manifest[0] ? [ 200, (string) json_encode( manifest_array( $slug ) ) ] : $manifest;
+	}
+	seed_caches( [ 'jpkcom-post-filter', 'jpkcom-second', 'jpkcom-epsilon-dev' ] );
+	copy_for( 'FamCli\\JPKComGitPluginUpdater', F_SELF, '1.4.6' );
+	if ( $marker ) {
+		$GLOBALS['__st'][ cache_key( 'jpkcom-alpha' ) . '_fail' ] = true;
+		$GLOBALS['__st'][ cache_key( 'jpkcom-beta' ) . '_fail' ]  = true;
+		$GLOBALS['__st'][ HOST_FAIL ]                             = 'error';
+	}
+	WP_CLI::$runner = new WP_CLI_Runner( $args, $flags );
+	// As `wp plugin update` does: it reads the transient once per installed plugin.
+	attempt( static fn() => read_transient( (object) [ 'response' => [], 'no_update' => [] ] ), $GLOBALS['__click_err'] );
+	return attempt( static fn() => read_transient( (object) [ 'response' => [], 'no_update' => [] ] ), $GLOBALS['__click_err'] );
+};
+foreach ( [
+	'by folder'          => [ 'plugin', 'update', 'akismet', 'jpkcom-alpha' ],
+	'by file'            => [ 'plugin', 'update', F_ALPHA ],
+	'by file without .php' => [ 'plugin', 'update', 'jpkcom-alpha/jpkcom-alpha' ],
+	'with the alias'     => [ 'plugin', 'upgrade', 'jpkcom-alpha' ],
+] as $what => $args ) {
+	$r = $cli( $args, [], $good );
+	chk( "wp plugin update, named {$what}, after a failure: the update is offered", pkg( 'jpkcom-alpha', 'v1.1.0' ) === ( entry_of( $r, 'response', F_ALPHA )->package ?? null ) && 1 === $asks(), $GLOBALS['__click_err'] ?? show( $r->response ?? null ) . $asks() );
+	chk( "wp plugin update, named {$what}: only the named plugin is asked for", ! in_array( manifest_url( 'jpkcom-beta' ), $GLOBALS['__http_log'], true ), json_encode( $GLOBALS['__http_log'] ) );
+}
+foreach ( [
+	'plugin update --all'                      => [ [ 'plugin', 'update' ], [ 'all' => true ] ],
+	'plugin update <plugin> --dry-run'         => [ [ 'plugin', 'update', 'jpkcom-alpha' ], [ 'dry-run' => true ] ],
+	'plugin update <plugin> --version=1.0'     => [ [ 'plugin', 'update', 'jpkcom-alpha' ], [ 'version' => '1.0' ] ],
+	'plugin update of another plugin'          => [ [ 'plugin', 'update', 'akismet' ], [] ],
+	'plugin list'                              => [ [ 'plugin', 'list' ], [] ],
+	'plugin get <plugin>'                      => [ [ 'plugin', 'get', 'jpkcom-alpha' ], [] ],
+	'theme update <the same name>'             => [ [ 'theme', 'update', 'jpkcom-alpha' ], [] ],
+	'cron event run'                           => [ [ 'cron', 'event', 'run', 'wp_version_check' ], [] ],
+	'no command'                               => [ [], [] ],
+] as $what => [ $args, $flags ] ) {
+	$r = $cli( $args, $flags, $good );
+	chk( "wp {$what} keeps the limits of a read", null === $GLOBALS['__click_err'] && 0 === $asks() && null === entry_of( $r, 'response', F_ALPHA ), $GLOBALS['__click_err'] ?? json_encode( $GLOBALS['__http_log'] ) );
+}
+$r   = $cli( [ 'plugin', 'update', 'jpkcom-alpha' ], [], [ 404, 'Not Found' ] );
+$row = entry_of( $r, 'response', F_ALPHA );
+$res = attempt( static fn() => pre_download( false, '', update_extra( F_ALPHA ) ), $err );
+chk( 'wp plugin update, manifest still missing: it reaches the gate, which says so', is_object( $row ) && '' === $row->package && $res instanceof WP_Error && 'manifest_unavailable' === $res->get_error_code(), $GLOBALS['__click_err'] ?? show( $r->response ?? null ) . show( $res ) );
+$r   = $cli( [ 'plugin', 'update', 'jpkcom-alpha', 'jpkcom-beta' ], [], new WP_Error( 'http_request_failed', 'timeout' ) );
+$one = attempt( static fn() => pre_download( false, '', update_extra( F_ALPHA ) ), $err );
+$two = attempt( static fn() => pre_download( false, '', update_extra( F_BETA ) ), $err );
+chk( 'wp plugin update of several plugins, dead host: one request, both are refused', $one instanceof WP_Error && $two instanceof WP_Error && null !== entry_of( $r, 'response', F_BETA ) && 1 === count( $GLOBALS['__http_log'] ), json_encode( $GLOBALS['__http_log'] ) );
+$r = $cli( [ 'plugin', 'update', 'jpkcom-beta' ], [], $good );
+chk( 'wp plugin update of an up-to-date plugin offers nothing', is_object( $r ) && null === entry_of( $r, 'response', F_BETA ) && null !== entry_of( $r, 'no_update', F_BETA ), $GLOBALS['__click_err'] ?? show( $r->response ?? null ) );
+WP_CLI::$runner = null;
+$r = attempt( static fn() => ( new ReflectionMethod( 'FamCli\\JPKComGitPluginUpdater', 'is_update_requested' ) )->invoke( ( new ReflectionClass( 'FamCli\\JPKComGitPluginUpdater' ) )->newInstanceWithoutConstructor(), F_ALPHA ), $err );
+chk( 'WP-CLI without a runner is no update', false === $r, $err ?? show( $r ) );
+
+// ===========================================================================
+section( '"Check again" on the Updates screen (1.5.2)' );
+
+/** A click on "Check again", in a new request: core reads the transient afterwards. */
+function click_check_again( string $value = '1' ): mixed {
+	$_GET = [ 'force-check' => $value ];
+	$GLOBALS['__http_log'] = [];
+	do_action( 'load-update-core.php' );
+	return read_transient( stored_transient() );
+}
+
+/** A new request: hooks, registry and per-request state are gone, transients stay. */
+function next_request( string $cls = CLS_A ): object {
+	$GLOBALS['__hooks'] = [];
+	unset( $GLOBALS[ REGISTRY_KEY ] );
+	$_GET                  = [];
+	$GLOBALS['__http_log'] = [];
+	return copy_for( $cls, F_SELF, '1.4.6' );
+}
+
+const F_MANY = [ 'jpkcom-b1', 'jpkcom-b2', 'jpkcom-b3', 'jpkcom-b4' ];
+foreach ( F_MANY as $b ) {
+	make_plugin( "{$b}/{$b}.php", "https://github.com/JPKCom/{$b}", '1.0.0' );
+}
+
+/** Cached manifests of the installed versions; the host already has 7.0.0 of everything. */
+function world_with_news(): void {
+	reset_world();
+	foreach ( [ 'jpkcom-post-filter', 'jpkcom-second', 'jpkcom-alpha', 'jpkcom-beta', 'jpkcom-vcs', ...F_MANY ] as $slug ) {
+		$GLOBALS['__st'][ cache_key( $slug ) ]      = manifest_object( $slug, [ 'version' => '0.1.0' ] );
+		$GLOBALS['__http'][ manifest_url( $slug ) ] = [ 200, (string) json_encode( array_merge( manifest_array( $slug ), [ 'version' => '7.0.0', 'download_url' => pkg( $slug, 'v7.0.0' ) ] ) ) ];
+	}
+}
+
+/** Members that are offered 7.0.0. */
+function news( mixed $r ): int {
+	return is_object( $r ) ? count( array_filter( $r->response ?? [], static fn( $e ): bool => '7.0.0' === ( $e->new_version ?? null ) ) ) : -1;
+}
+
+world_with_news();
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+copy_for( CLS_TIE, F_SECOND, '3.0.0' );
+$r = attempt( static fn() => read_transient( stored_transient() ), $err );
+chk( 'precondition: with cached manifests nothing new is visible and nothing is fetched', 0 === news( $r ) && [] === $GLOBALS['__http_log'], $err ?? json_encode( $GLOBALS['__http_log'] ) );
+$r = attempt( static fn() => click_check_again(), $err );
+chk( 'every member is fetched exactly once, beyond the budget of a normal read', 9 === count( $GLOBALS['__http_log'] ) && 9 === count( array_unique( $GLOBALS['__http_log'] ) ), $err ?? json_encode( $GLOBALS['__http_log'] ) );
+chk( 'every new release is offered in the same request', 9 === news( $r ), (string) news( $r ) );
+
+next_request();
+$r = attempt( static fn() => click_check_again(), $err );
+chk( 'a second click within a minute fetches nothing', [] === $GLOBALS['__http_log'] && 9 === news( $r ), $err ?? json_encode( $GLOBALS['__http_log'] ) );
+next_request();
+$GLOBALS['__clock'] = 61.0;
+attempt( static fn() => click_check_again(), $err );
+chk( 'a click after a minute fetches again', 9 === count( $GLOBALS['__http_log'] ), $err ?? json_encode( $GLOBALS['__http_log'] ) );
+
+world_with_news();
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+attempt( static fn() => do_action( 'load-update-core.php' ), $err );
+attempt( static fn() => read_transient( stored_transient() ), $err );
+chk( 'opening the Updates screen without "Check again" fetches nothing', [] === $GLOBALS['__http_log'], $err ?? json_encode( $GLOBALS['__http_log'] ) );
+$GLOBALS['__can'] = [];
+attempt( static fn() => click_check_again(), $err );
+chk( 'a user without update_plugins triggers nothing', [] === $GLOBALS['__http_log'] && 0 === count( array_filter( array_keys( $GLOBALS['__st'] ), static fn( $k ): bool => str_contains( (string) $k, 'recheck' ) ) ), $err ?? json_encode( $GLOBALS['__http_log'] ) );
+
+// After an outage: the markers of the failed fetches do not hold the click back.
+world_with_news();
+set_site_transient( HOST_FAIL, 'error', 900 );
+set_site_transient( cache_key( 'jpkcom-alpha' ) . '_fail', true, HOUR_IN_SECONDS );
+delete_site_transient( cache_key( 'jpkcom-alpha' ) );
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+$r = attempt( static fn() => click_check_again(), $err );
+chk( 'failure marker and host breaker from an outage are lifted', null !== entry_of( $r, 'response', F_ALPHA ) && 9 === news( $r ), $err ?? news( $r ) . ' ' . json_encode( $GLOBALS['__http_log'] ) );
+
+// Host down during the click: one request, and what is known stays.
+world_with_news();
+$GLOBALS['__st'][ cache_key( 'jpkcom-alpha' ) ] = manifest_object( 'jpkcom-alpha' );
+$online = $GLOBALS['__http'];
+foreach ( array_keys( $GLOBALS['__http'] ) as $u ) {
+	$GLOBALS['__http'][ $u ] = new WP_Error( 'http_request_failed', 'cURL error 28: timed out' );
+}
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+$r = attempt( static fn() => click_check_again(), $err );
+chk( 'host down: one request, then the host breaker stops the rest', 1 === count( $GLOBALS['__http_log'] ) && false !== get_site_transient( HOST_FAIL ), $err ?? json_encode( $GLOBALS['__http_log'] ) );
+chk( 'host down: an update already known stays on offer', '1.1.0' === ( entry_of( $r, 'response', F_ALPHA )->new_version ?? null ), show( $r->response ?? null ) );
+$GLOBALS['__http'] = $online;
+delete_site_transient( HOST_FAIL );
+foreach ( array_keys( $GLOBALS['__st'] ) as $k ) {
+	if ( str_ends_with( (string) $k, '_fail' ) ) {
+		delete_site_transient( (string) $k ); // As after their hour.
+	}
+}
+next_request();
+attempt( static fn() => read_transient( stored_transient() ), $err );
+$one = count( $GLOBALS['__http_log'] );
+next_request();
+$r = attempt( static fn() => read_transient( stored_transient() ), $err );
+chk( 'host back: the following requests catch up, five manifests at most each', 5 === $one && 4 === count( $GLOBALS['__http_log'] ) && 9 === news( $r ), "first {$one}, second " . count( $GLOBALS['__http_log'] ) . ', news ' . news( $r ) );
+next_request();
+attempt( static fn() => read_transient( stored_transient() ), $err );
+chk( '... and then nothing is due any more', [] === $GLOBALS['__http_log'], json_encode( $GLOBALS['__http_log'] ) );
+
+// Time budget: 2 s per answer (below the slow breaker), 12 s in all.
+world_with_news();
+$GLOBALS['__http_seconds'] = 2.0;
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+$_GET = [ 'force-check' => '1' ];
+attempt( static fn() => do_action( 'load-update-core.php' ), $err );
+$first = $GLOBALS['__http_log'];
+chk( 'answers of 2 s: no fetch starts after 12 s', 6 === count( $first ), $err ?? json_encode( $first ) );
+next_request();
+$GLOBALS['__clock'] += 61.0;
+$_GET                = [ 'force-check' => '1' ];
+attempt( static fn() => do_action( 'load-update-core.php' ), $err );
+chk( 'the next click starts with the manifests the first one did not reach', 6 === count( $GLOBALS['__http_log'] ) && [] === array_intersect( array_slice( $GLOBALS['__http_log'], 0, 3 ), $first ), json_encode( [ $first, $GLOBALS['__http_log'] ] ) );
+
+// A slow answer trips the breaker as on a normal read.
+world_with_news();
+$GLOBALS['__http_seconds'] = 4.0;
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+attempt( static fn() => click_check_again(), $err );
+chk( 'an answer slower than 3 s ends the run (breaker "slow")', 1 === count( $GLOBALS['__http_log'] ) && 'slow' === get_site_transient( HOST_FAIL ), $err ?? json_encode( $GLOBALS['__http_log'] ) );
+next_request();
+$GLOBALS['__cron'] = true;
+$GLOBALS['__can']  = [];
+$r = attempt( static fn() => read_transient( stored_transient() ), $err );
+chk( 'cron then fetches everything still due', 8 === count( $GLOBALS['__http_log'] ) && 9 === news( $r ), $err ?? count( $GLOBALS['__http_log'] ) . ' fetches, news ' . news( $r ) );
+
+// Due manifests are no reason to fetch for anonymous visitors.
+world_with_news();
+set_site_transient( 'jpk_git_update_recheck', [ 'at' => time(), 'due' => [ 'jpkcom-alpha' ] ], DAY_IN_SECONDS );
+$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+$GLOBALS['__can'] = [];
+attempt( static fn() => read_transient( stored_transient() ), $err );
+chk( 'a due manifest is not fetched without update_plugins', [] === $GLOBALS['__http_log'], json_encode( $GLOBALS['__http_log'] ) );
+foreach ( [ 'garbage', [ 'at' => 'x', 'due' => 'y' ], [ 'due' => [ [], 7 ] ], (object) [] ] as $garbage ) {
+	world_with_news();
+	set_site_transient( 'jpk_git_update_recheck', $garbage, DAY_IN_SECONDS );
+	$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+	$r = attempt( static fn() => read_transient( stored_transient() ), $err );
+	chk( 'a damaged state is ignored: ' . substr( (string) json_encode( $garbage ), 0, 40 ), null === $err && [] === $GLOBALS['__http_log'] && null !== entry_of( $r, 'no_update', F_ALPHA ), (string) $err );
+}
+
+// ===========================================================================
+section( 'Beside an older copy of the family updater (1.5.2)' );
+
+foreach ( $older_copies as $label => $old_class ) {
+	foreach ( [ 'older copy first', 'older copy last' ] as $order ) {
+		world_with_news();
+		if ( 'older copy first' === $order ) {
+			copy_for( $old_class, F_SECOND, '3.0.0' );
+			$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+		} else {
+			$a = copy_for( CLS_A, F_SELF, '1.4.6' );
+			copy_for( $old_class, F_SECOND, '3.0.0' );
+		}
+		$tag = "{$label}, {$order}: ";
+		$r   = attempt( static fn() => click_check_again(), $err );
+		chk( $tag . '"Check again" fetches every member once, the older copy\'s plugin included', 9 === count( $GLOBALS['__http_log'] ) && 9 === news( $r ) && null !== entry_of( $r, 'response', F_SECOND ), $err ?? count( $GLOBALS['__http_log'] ) . ' fetches, news ' . news( $r ) );
+		chk( $tag . 'the offered package is the release asset', pkg( 'jpkcom-second', 'v7.0.0' ) === ( entry_of( $r, 'response', F_SECOND )->package ?? null ) );
+		$stored = attempt( static fn() => apply_filters( 'pre_set_site_transient_update_plugins', $r, 'update_plugins' ), $err );
+		chk( $tag . 'packages are stripped before storage', '' === ( entry_of( $stored, 'response', F_SECOND )->package ?? null ), (string) $err );
+
+		delete_site_transient( cache_key( 'jpkcom-second' ) );
+		set_site_transient( cache_key( 'jpkcom-second' ) . '_fail', true, HOUR_IN_SECONDS );
+		$v = $GLOBALS['__offer']['jpkcom-second'];
+		$GLOBALS['__http'][ manifest_url( 'jpkcom-second' ) ] = [ 200, (string) json_encode( manifest_array( 'jpkcom-second' ) ) ];
+		$GLOBALS['__dl_log'] = [];
+		$res = attempt( static fn() => pre_download( false, '', update_extra( F_SECOND ) ), $err );
+		chk( $tag . 'an update after a failed fetch asks again, is verified and downloaded once', is_string( $res ) && is_file( $res ) && [ pkg( 'jpkcom-second', 'v' . $v ) ] === $GLOBALS['__dl_log'], $err ?? show( $res ) );
+		$GLOBALS['__downloads'][ pkg( 'jpkcom-second', 'v' . $v ) ] = 'tampered';
+		$res = attempt( static fn() => pre_download( false, '', update_extra( F_SECOND ) ), $err );
+		chk( $tag . 'a tampered package is refused', $res instanceof WP_Error && 'checksum_mismatch' === $res->get_error_code(), $err ?? show( $res ) );
+	}
+}
+foreach ( F_MANY as $b ) {
+	remove_plugin( "{$b}/{$b}.php" );
 }
 
 // ===========================================================================

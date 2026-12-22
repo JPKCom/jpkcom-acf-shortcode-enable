@@ -6,8 +6,10 @@ name: CI
 #
 # Also runs on every push to main: a required status check only applies to pull
 # requests, so a direct push with bypass rights skipped the checks entirely.
-# Tags are deliberately not covered - those are built by release.yml.
+# Tags are not listed here: release.yml calls this workflow and builds only if
+# it succeeds.
 on:
+  workflow_call:
   push:
     branches:
       - main
@@ -134,6 +136,9 @@ jobs:
             echo "No tests/test-*.php found."
           fi
 
+      - name: The version is the same everywhere
+        run: bash .github/check-versions.sh
+
       - name: Validate workflow and Dependabot YAML
         run: |
           python3 -c "import yaml" 2>/dev/null || python3 -m pip install --quiet pyyaml
@@ -157,8 +162,9 @@ jobs:
         # auto-updater trusts.
         run: |
           set -euo pipefail
-          # Cover both valid YAML forms: "uses:" and "- uses:".
-          if unpinned=$(grep -rnE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/workflows/ | grep -vE '@[0-9a-f]{40}'); then
+          # Cover both valid YAML forms: "uses:" and "- uses:". A workflow of this
+          # repository ("./...") comes from the same commit and cannot be pinned.
+          if unpinned=$(grep -rnE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/workflows/ | grep -vE '@[0-9a-f]{40}|uses:[[:space:]]+\./\.github/workflows/[a-z-]+\.yml$'); then
             echo "$unpinned" | while IFS= read -r line; do
               echo "::error::Not pinned to a 40-character commit SHA: $line"
             done
