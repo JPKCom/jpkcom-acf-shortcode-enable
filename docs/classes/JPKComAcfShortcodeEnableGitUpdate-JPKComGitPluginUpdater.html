@@ -121,7 +121,7 @@
         <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">71</span>
+    <span class="phpdocumentor-element-found-in__line">77</span>
 
     </aside>
 
@@ -164,7 +164,7 @@ alone, so the two never disagree about a manifest or a package.</p>
             <dt class="phpdocumentor-table-of-contents__entry -constant -public">
     <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_UPDATER_VERSION">UPDATER_VERSION</a>
     <span>
-        &nbsp;: mixed&nbsp;= &#039;1.5.1&#039;                            </span>
+        &nbsp;: mixed&nbsp;= &#039;1.5.2&#039;                            </span>
 </dt>
 <dd>Version of this updater implementation. Decides the leader election, so it
 must be raised with every change to the family logic.</dd>
@@ -211,7 +211,24 @@ the 2026-10-19 releases), together with the canonical file &lt;slug&gt;/&lt;slug
     <span>
         &nbsp;: mixed&nbsp;= 5                            </span>
 </dt>
-<dd>Uncached manifest fetches allowed per request while rendering update data.</dd>
+<dd>Manifest fetches allowed per request while rendering update data.</dd>
+
+            <dt class="phpdocumentor-table-of-contents__entry -constant -private">
+    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_RECHECK_KEY">RECHECK_KEY</a>
+    <span>
+        &nbsp;: mixed&nbsp;= &#039;jpk_git_update_recheck&#039;                            </span>
+</dt>
+<dd>Site transient with the state of &quot;Check again&quot;: `at` (time of the click)
+and `due` (slugs whose cached manifest still has to be replaced).</dd>
+
+            <dt class="phpdocumentor-table-of-contents__entry -constant -private">
+    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_RECHECK_SECONDS">RECHECK_SECONDS</a>
+    <span>
+        &nbsp;: mixed&nbsp;= 12.0                            </span>
+</dt>
+<dd>&quot;Check again&quot; starts no further fetch after this many seconds. The value is
+what a cold read may already take before its last fetch: READ_FETCH_BUDGET - 1
+fetches just below SLOW_FETCH_SECONDS.</dd>
 
             <dt class="phpdocumentor-table-of-contents__entry -constant -private">
     <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_REGISTRY">REGISTRY</a>
@@ -247,6 +264,12 @@ must never rename or retype these.</dd>
 </h4>
 <dl class="phpdocumentor-table-of-contents">
             <dt class="phpdocumentor-table-of-contents__entry -property -private">
+    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_asked">$asked</a>
+    <span>
+                        &nbsp;: array&lt;string, bool&gt;            </span>
+</dt>
+
+            <dt class="phpdocumentor-table-of-contents__entry -property -private">
     <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_cache_key">$cache_key</a>
     <span>
                         &nbsp;: string            </span>
@@ -262,6 +285,12 @@ must never rename or retype these.</dd>
     <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_discovered">$discovered</a>
     <span>
                         &nbsp;: array&lt;string, array{slug: string, file: string, version: string, manifest: string, frozen: bool}&gt;|null            </span>
+</dt>
+
+            <dt class="phpdocumentor-table-of-contents__entry -property -private">
+    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_host_failed">$host_failed</a>
+    <span>
+                        &nbsp;: bool            </span>
 </dt>
 
             <dt class="phpdocumentor-table-of-contents__entry -property -private">
@@ -313,9 +342,9 @@ must never rename or retype these.</dd>
 </dt>
 
             <dt class="phpdocumentor-table-of-contents__entry -property -private">
-    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_validated_urls">$validated_urls</a>
+    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_recheck">$recheck</a>
     <span>
-                        &nbsp;: array&lt;string, bool&gt;            </span>
+                        &nbsp;: array{at: int, due: list<string>}|null            </span>
 </dt>
 
     </dl>
@@ -332,6 +361,13 @@ must never rename or retype these.</dd>
                                 &nbsp;: mixed    </span>
 </dt>
 <dd>Constructor</dd>
+
+            <dt class="phpdocumentor-table-of-contents__entry -method -public">
+    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_check_again">check_again()</a>
+    <span>
+                                &nbsp;: void    </span>
+</dt>
+<dd>&quot;Check again&quot; on the Updates screen: ask for every member&#039;s manifest now.</dd>
 
             <dt class="phpdocumentor-table-of-contents__entry -method -public">
     <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_check_update">check_update()</a>
@@ -433,11 +469,25 @@ Plugin URI is its JPKCom repository, keyed by plugin file.</dd>
 <dd>Whether this request is cron or WP-CLI, where latency does not matter.</dd>
 
             <dt class="phpdocumentor-table-of-contents__entry -method -private">
+    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_due">is_due()</a>
+    <span>
+                                &nbsp;: bool    </span>
+</dt>
+<dd>Whether &quot;Check again&quot; asked for this manifest and it was not fetched since.</dd>
+
+            <dt class="phpdocumentor-table-of-contents__entry -method -private">
     <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_leader">is_leader()</a>
     <span>
                                 &nbsp;: bool    </span>
 </dt>
 <dd>Whether this copy is the elected leader.</dd>
+
+            <dt class="phpdocumentor-table-of-contents__entry -method -private">
+    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_named_in_cli_update">is_named_in_cli_update()</a>
+    <span>
+                                &nbsp;: bool    </span>
+</dt>
+<dd>Whether this process is `wp plugin update &lt;plugin&gt;...` and names this plugin.</dd>
 
             <dt class="phpdocumentor-table-of-contents__entry -method -private">
     <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_plugin_loaded">is_plugin_loaded()</a>
@@ -452,6 +502,14 @@ Plugin URI is its JPKCom repository, keyed by plugin file.</dd>
                                 &nbsp;: bool    </span>
 </dt>
 <dd>Whether a plugin file belongs to a registered (1.5+) copy.</dd>
+
+            <dt class="phpdocumentor-table-of-contents__entry -method -private">
+    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_update_requested">is_update_requested()</a>
+    <span>
+                                &nbsp;: bool    </span>
+</dt>
+<dd>Whether this request is an update of this plugin that someone clicked, or
+named on the command line of WP-CLI.</dd>
 
             <dt class="phpdocumentor-table-of-contents__entry -method -private">
     <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_vcs_checkout">is_vcs_checkout()</a>
@@ -496,6 +554,13 @@ Plugin URI is its JPKCom repository, keyed by plugin file.</dd>
 <dd>The manifest&#039;s download URL, if it is a release asset of this very plugin.</dd>
 
             <dt class="phpdocumentor-table-of-contents__entry -method -private">
+    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_recheck">recheck()</a>
+    <span>
+                                &nbsp;: array{at: int, due: list<string>}    </span>
+</dt>
+<dd>State of the last &quot;Check again&quot;, read once per request.</dd>
+
+            <dt class="phpdocumentor-table-of-contents__entry -method -private">
     <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_register">register()</a>
     <span>
                                 &nbsp;: void    </span>
@@ -522,6 +587,13 @@ Plugin URI is its JPKCom repository, keyed by plugin file.</dd>
                                 &nbsp;: bool    </span>
 </dt>
 <dd>Whether a JPKCom plugin&#039;s own pre-1.5 updater copy runs in this request.</dd>
+
+            <dt class="phpdocumentor-table-of-contents__entry -method -private">
+    <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_set_recheck">set_recheck()</a>
+    <span>
+                                &nbsp;: void    </span>
+</dt>
+<dd>Store the state of &quot;Check again&quot;.</dd>
 
             <dt class="phpdocumentor-table-of-contents__entry -method -private">
     <a class="" href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_text">text()</a>
@@ -558,7 +630,7 @@ Plugin URI is its JPKCom repository, keyed by plugin file.</dd>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">77</span>
+    <span class="phpdocumentor-element-found-in__line">83</span>
 
     </aside>
 
@@ -570,7 +642,7 @@ must be raised with every change to the family logic.</p>
     <span class="phpdocumentor-signature__visibility">public</span>
         <span class="phpdocumentor-signature__type">mixed</span>
     <span class="phpdocumentor-signature__name">UPDATER_VERSION</span>
-    = <span class="phpdocumentor-signature__default-value">&#039;1.5.1&#039;</span>
+    = <span class="phpdocumentor-signature__default-value">&#039;1.5.2&#039;</span>
 </code>
 
 
@@ -590,7 +662,7 @@ must be raised with every change to the family logic.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">103</span>
+    <span class="phpdocumentor-element-found-in__line">109</span>
 
     </aside>
 
@@ -621,7 +693,7 @@ must be raised with every change to the family logic.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">112</span>
+    <span class="phpdocumentor-element-found-in__line">118</span>
 
     </aside>
 
@@ -652,7 +724,7 @@ must be raised with every change to the family logic.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">109</span>
+    <span class="phpdocumentor-element-found-in__line">115</span>
 
     </aside>
 
@@ -683,7 +755,7 @@ must be raised with every change to the family logic.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">100</span>
+    <span class="phpdocumentor-element-found-in__line">106</span>
 
     </aside>
 
@@ -717,7 +789,7 @@ that way: a hand-typed lowercase URL must not slip past the checksum gate.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">93</span>
+    <span class="phpdocumentor-element-found-in__line">99</span>
 
     </aside>
 
@@ -752,11 +824,11 @@ the 2026-10-19 releases), together with the canonical file &lt;slug&gt;/&lt;slug
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">115</span>
+    <span class="phpdocumentor-element-found-in__line">121</span>
 
     </aside>
 
-        <p class="phpdocumentor-summary">Uncached manifest fetches allowed per request while rendering update data.</p>
+        <p class="phpdocumentor-summary">Manifest fetches allowed per request while rendering update data.</p>
 
     
     <code class="phpdocumentor-signature phpdocumentor-code ">
@@ -764,6 +836,71 @@ the 2026-10-19 releases), together with the canonical file &lt;slug&gt;/&lt;slug
         <span class="phpdocumentor-signature__type">mixed</span>
     <span class="phpdocumentor-signature__name">READ_FETCH_BUDGET</span>
     = <span class="phpdocumentor-signature__default-value">5</span>
+</code>
+
+
+    
+    
+    
+
+        
+    </article>
+                    <article class="phpdocumentor-element -constant -private ">
+    <h4 class="phpdocumentor-element__name" id="constant_RECHECK_KEY">
+        RECHECK_KEY
+        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_RECHECK_KEY" class="headerlink"><i class="fas fa-link"></i></a>
+
+    </h4>
+
+    <aside class="phpdocumentor-element-found-in">
+    <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
+    :
+    <span class="phpdocumentor-element-found-in__line">137</span>
+
+    </aside>
+
+        <p class="phpdocumentor-summary">Site transient with the state of &quot;Check again&quot;: `at` (time of the click)
+and `due` (slugs whose cached manifest still has to be replaced).</p>
+
+    
+    <code class="phpdocumentor-signature phpdocumentor-code ">
+    <span class="phpdocumentor-signature__visibility">private</span>
+        <span class="phpdocumentor-signature__type">mixed</span>
+    <span class="phpdocumentor-signature__name">RECHECK_KEY</span>
+    = <span class="phpdocumentor-signature__default-value">&#039;jpk_git_update_recheck&#039;</span>
+</code>
+
+
+    
+    
+    
+
+        
+    </article>
+                    <article class="phpdocumentor-element -constant -private ">
+    <h4 class="phpdocumentor-element__name" id="constant_RECHECK_SECONDS">
+        RECHECK_SECONDS
+        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_RECHECK_SECONDS" class="headerlink"><i class="fas fa-link"></i></a>
+
+    </h4>
+
+    <aside class="phpdocumentor-element-found-in">
+    <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
+    :
+    <span class="phpdocumentor-element-found-in__line">131</span>
+
+    </aside>
+
+        <p class="phpdocumentor-summary">&quot;Check again&quot; starts no further fetch after this many seconds. The value is
+what a cold read may already take before its last fetch: READ_FETCH_BUDGET - 1
+fetches just below SLOW_FETCH_SECONDS.</p>
+
+    
+    <code class="phpdocumentor-signature phpdocumentor-code ">
+    <span class="phpdocumentor-signature__visibility">private</span>
+        <span class="phpdocumentor-signature__type">mixed</span>
+    <span class="phpdocumentor-signature__name">RECHECK_SECONDS</span>
+    = <span class="phpdocumentor-signature__default-value">12.0</span>
 </code>
 
 
@@ -783,7 +920,7 @@ the 2026-10-19 releases), together with the canonical file &lt;slug&gt;/&lt;slug
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">85</span>
+    <span class="phpdocumentor-element-found-in__line">91</span>
 
     </aside>
 
@@ -817,7 +954,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">118</span>
+    <span class="phpdocumentor-element-found-in__line">124</span>
 
     </aside>
 
@@ -848,7 +985,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">106</span>
+    <span class="phpdocumentor-element-found-in__line">112</span>
 
     </aside>
 
@@ -885,6 +1022,45 @@ must never rename or retype these.</p>
             -private
                                                                     "
 >
+    <h4 class="phpdocumentor-element__name" id="property_asked">
+        $asked
+        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_asked" class="headerlink"><i class="fas fa-link"></i></a>
+
+        <span class="phpdocumentor-element__modifiers">
+                                            </span>
+    </h4>
+    <aside class="phpdocumentor-element-found-in">
+    <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
+    :
+    <span class="phpdocumentor-element-found-in__line">176</span>
+
+    </aside>
+
+    
+    
+    <code class="phpdocumentor-code phpdocumentor-signature ">
+        <span class="phpdocumentor-signature__visibility">private</span>
+            <span class="phpdocumentor-signature__type">array&lt;string, bool&gt;</span>
+    <span class="phpdocumentor-signature__name">$asked</span>
+     = <span class="phpdocumentor-signature__default-value">[]</span></code>
+
+    
+        <section class="phpdocumentor-description"><p>Members whose clicked update already asked for the manifest in this request</p>
+</section>
+
+    
+
+        
+        
+
+</article>
+                    <article
+        class="
+            phpdocumentor-element
+            -property
+            -private
+                                                                    "
+>
     <h4 class="phpdocumentor-element__name" id="property_cache_key">
         $cache_key
         <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_cache_key" class="headerlink"><i class="fas fa-link"></i></a>
@@ -895,7 +1071,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">133</span>
+    <span class="phpdocumentor-element-found-in__line">152</span>
 
     </aside>
 
@@ -934,7 +1110,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">127</span>
+    <span class="phpdocumentor-element-found-in__line">146</span>
 
     </aside>
 
@@ -973,7 +1149,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">136</span>
+    <span class="phpdocumentor-element-found-in__line">155</span>
 
     </aside>
 
@@ -1002,6 +1178,45 @@ must never rename or retype these.</p>
             -private
                                                                     "
 >
+    <h4 class="phpdocumentor-element__name" id="property_host_failed">
+        $host_failed
+        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_host_failed" class="headerlink"><i class="fas fa-link"></i></a>
+
+        <span class="phpdocumentor-element__modifiers">
+                                            </span>
+    </h4>
+    <aside class="phpdocumentor-element-found-in">
+    <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
+    :
+    <span class="phpdocumentor-element-found-in__line">173</span>
+
+    </aside>
+
+    
+    
+    <code class="phpdocumentor-code phpdocumentor-signature ">
+        <span class="phpdocumentor-signature__visibility">private</span>
+            <span class="phpdocumentor-signature__type">bool</span>
+    <span class="phpdocumentor-signature__name">$host_failed</span>
+     = <span class="phpdocumentor-signature__default-value">false</span></code>
+
+    
+        <section class="phpdocumentor-description"><p>Whether the manifest host failed to answer an action in this request</p>
+</section>
+
+    
+
+        
+        
+
+</article>
+                    <article
+        class="
+            phpdocumentor-element
+            -property
+            -private
+                                                                    "
+>
     <h4 class="phpdocumentor-element__name" id="property_leader_for_size">
         $leader_for_size
         <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_leader_for_size" class="headerlink"><i class="fas fa-link"></i></a>
@@ -1012,7 +1227,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">145</span>
+    <span class="phpdocumentor-element-found-in__line">164</span>
 
     </aside>
 
@@ -1051,7 +1266,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">148</span>
+    <span class="phpdocumentor-element-found-in__line">167</span>
 
     </aside>
 
@@ -1090,7 +1305,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">130</span>
+    <span class="phpdocumentor-element-found-in__line">149</span>
 
     </aside>
 
@@ -1129,7 +1344,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">139</span>
+    <span class="phpdocumentor-element-found-in__line">158</span>
 
     </aside>
 
@@ -1168,7 +1383,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">142</span>
+    <span class="phpdocumentor-element-found-in__line">161</span>
 
     </aside>
 
@@ -1207,7 +1422,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">124</span>
+    <span class="phpdocumentor-element-found-in__line">143</span>
 
     </aside>
 
@@ -1246,7 +1461,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">121</span>
+    <span class="phpdocumentor-element-found-in__line">140</span>
 
     </aside>
 
@@ -1285,7 +1500,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">151</span>
+    <span class="phpdocumentor-element-found-in__line">170</span>
 
     </aside>
 
@@ -1314,9 +1529,9 @@ must never rename or retype these.</p>
             -private
                                                                     "
 >
-    <h4 class="phpdocumentor-element__name" id="property_validated_urls">
-        $validated_urls
-        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_validated_urls" class="headerlink"><i class="fas fa-link"></i></a>
+    <h4 class="phpdocumentor-element__name" id="property_recheck">
+        $recheck
+        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_recheck" class="headerlink"><i class="fas fa-link"></i></a>
 
         <span class="phpdocumentor-element__modifiers">
                                             </span>
@@ -1324,7 +1539,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">154</span>
+    <span class="phpdocumentor-element-found-in__line">179</span>
 
     </aside>
 
@@ -1332,12 +1547,12 @@ must never rename or retype these.</p>
     
     <code class="phpdocumentor-code phpdocumentor-signature ">
         <span class="phpdocumentor-signature__visibility">private</span>
-            <span class="phpdocumentor-signature__type">array&lt;string, bool&gt;</span>
-    <span class="phpdocumentor-signature__name">$validated_urls</span>
-     = <span class="phpdocumentor-signature__default-value">[]</span></code>
+            <span class="phpdocumentor-signature__type">array{at: int, due: list<string>}|null</span>
+    <span class="phpdocumentor-signature__name">$recheck</span>
+     = <span class="phpdocumentor-signature__default-value">null</span></code>
 
     
-        <section class="phpdocumentor-description"><p>Per-request memo of wp_http_validate_url() results</p>
+        <section class="phpdocumentor-description"><p>Per-request copy of the &quot;Check again&quot; state</p>
 </section>
 
     
@@ -1368,7 +1583,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">163</span>
+    <span class="phpdocumentor-element-found-in__line">188</span>
 
     </aside>
 
@@ -1425,6 +1640,51 @@ must never rename or retype these.</p>
             -public
                                                         "
 >
+    <h4 class="phpdocumentor-element__name" id="method_check_again">
+        check_again()
+        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_check_again" class="headerlink"><i class="fas fa-link"></i></a>
+
+    </h4>
+    <aside class="phpdocumentor-element-found-in">
+    <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
+    :
+    <span class="phpdocumentor-element-found-in__line">720</span>
+
+    </aside>
+
+        <p class="phpdocumentor-summary">&quot;Check again&quot; on the Updates screen: ask for every member&#039;s manifest now.</p>
+
+    <code class="phpdocumentor-code phpdocumentor-signature ">
+    <span class="phpdocumentor-signature__visibility">public</span>
+                    <span class="phpdocumentor-signature__name">check_again</span><span>(</span><span>)</span><span> : </span><span class="phpdocumentor-signature__response_type">void</span></code>
+
+    <div class="phpdocumentor-label-line">
+        </div>
+    
+        <section class="phpdocumentor-description"><p>Core's link (update-core.php?force-check=1) only makes core ask
+wordpress.org again; the manifests are cached for a day, so a release from
+an hour ago stayed invisible. Every member's cached manifest is marked as
+due and replaced here, in this request, until RECHECK_SECONDS are used up or
+the host breaker trips. What is left stays due and is fetched by the
+following requests under the rules of a normal read; a later click starts
+with it, so a slow host makes progress instead of repeating the first ones.</p>
+<p>The link is a plain GET without a nonce that any page can point to, hence at
+most one run a minute.</p>
+</section>
+
+    
+    
+
+        
+    
+    
+</article>
+                    <article
+        class="phpdocumentor-element
+            -method
+            -public
+                                                        "
+>
     <h4 class="phpdocumentor-element__name" id="method_check_update">
         check_update()
         <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_check_update" class="headerlink"><i class="fas fa-link"></i></a>
@@ -1433,7 +1693,7 @@ must never rename or retype these.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">859</span>
+    <span class="phpdocumentor-element-found-in__line">1005</span>
 
     </aside>
 
@@ -1485,7 +1745,7 @@ treat it as a forced auto-update) or <code class="prettyprint">translations</cod
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">998</span>
+    <span class="phpdocumentor-element-found-in__line">1222</span>
 
     </aside>
 
@@ -1544,7 +1804,7 @@ treat it as a forced auto-update) or <code class="prettyprint">translations</cod
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">467</span>
+    <span class="phpdocumentor-element-found-in__line">499</span>
 
     </aside>
 
@@ -1579,7 +1839,7 @@ treat it as a forced auto-update) or <code class="prettyprint">translations</cod
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">726</span>
+    <span class="phpdocumentor-element-found-in__line">871</span>
 
     </aside>
 
@@ -1648,7 +1908,7 @@ someone else's plugin.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">965</span>
+    <span class="phpdocumentor-element-found-in__line">1189</span>
 
     </aside>
 
@@ -1702,7 +1962,7 @@ option directly bypasses this filter.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">1041</span>
+    <span class="phpdocumentor-element-found-in__line">1265</span>
 
     </aside>
 
@@ -1792,7 +2052,7 @@ ours, WP_Error if verification fails.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">522</span>
+    <span class="phpdocumentor-element-found-in__line">554</span>
 
     </aside>
 
@@ -1843,7 +2103,7 @@ ours, WP_Error if verification fails.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">1223</span>
+    <span class="phpdocumentor-element-found-in__line">1448</span>
 
     </aside>
 
@@ -1903,7 +2163,7 @@ ours, WP_Error if verification fails.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">320</span>
+    <span class="phpdocumentor-element-found-in__line">352</span>
 
     </aside>
 
@@ -1946,7 +2206,7 @@ directory, because this runs on every read of the update transient.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">294</span>
+    <span class="phpdocumentor-element-found-in__line">326</span>
 
     </aside>
 
@@ -2006,7 +2266,7 @@ instead of leaving two leaders.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">938</span>
+    <span class="phpdocumentor-element-found-in__line">1162</span>
 
     </aside>
 
@@ -2111,7 +2371,7 @@ instead of leaving two leaders.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">563</span>
+    <span class="phpdocumentor-element-found-in__line">603</span>
 
     </aside>
 
@@ -2126,6 +2386,10 @@ instead of leaving two leaders.</p>
     
         <section class="phpdocumentor-description"><p>Uses a locking mechanism to prevent race conditions when multiple requests
 try to fetch the manifest simultaneously.</p>
+<p>A cached manifest is returned without a request, unless &quot;Check again&quot; marked
+it as due. Then a request that may fetch replaces it, and a failed or
+postponed fetch still returns the cached one: asking for news must not make
+an update disappear that is already known.</p>
 </section>
 
         <h5 class="phpdocumentor-argument-list__heading">Parameters</h5>
@@ -2155,7 +2419,10 @@ try to fetch the manifest simultaneously.</p>
             <dd class="phpdocumentor-argument-list__definition">
                     <section class="phpdocumentor-description"><p>'read' (rendering update data: may be denied a
 fetch, counts against the request budget of an
-interactive request, honours the host breaker)
+interactive request, honours the host breaker
+and this plugin's failure marker), 'recheck'
+(&quot;Check again&quot;: like 'read', but always asks and
+has its own time budget, see check_again())
 or 'action' (install, update, details modal).</p>
 </section>
 
@@ -2170,7 +2437,7 @@ or 'action' (install, update, details modal).</p>
         <h5 class="phpdocumentor-return-value__heading">Return values</h5>
         <span class="phpdocumentor-signature__response_type">object|null</span>
                     &mdash;
-                <section class="phpdocumentor-description"><p>Decoded manifest or null on failure.</p>
+                <section class="phpdocumentor-description"><p>Decoded manifest or null when there is none.</p>
 </section>
 
             </section>
@@ -2190,7 +2457,7 @@ or 'action' (install, update, details modal).</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">694</span>
+    <span class="phpdocumentor-element-found-in__line">839</span>
 
     </aside>
 
@@ -2250,7 +2517,7 @@ or 'action' (install, update, details modal).</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">545</span>
+    <span class="phpdocumentor-element-found-in__line">577</span>
 
     </aside>
 
@@ -2281,6 +2548,57 @@ or 'action' (install, update, details modal).</p>
             -private
                                                         "
 >
+    <h4 class="phpdocumentor-element__name" id="method_is_due">
+        is_due()
+        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_due" class="headerlink"><i class="fas fa-link"></i></a>
+
+    </h4>
+    <aside class="phpdocumentor-element-found-in">
+    <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
+    :
+    <span class="phpdocumentor-element-found-in__line">756</span>
+
+    </aside>
+
+        <p class="phpdocumentor-summary">Whether &quot;Check again&quot; asked for this manifest and it was not fetched since.</p>
+
+    <code class="phpdocumentor-code phpdocumentor-signature ">
+    <span class="phpdocumentor-signature__visibility">private</span>
+                    <span class="phpdocumentor-signature__name">is_due</span><span>(</span><span class="phpdocumentor-signature__argument"><span class="phpdocumentor-signature__argument__type">string&nbsp;</span><span class="phpdocumentor-signature__argument__name">$slug</span></span><span>)</span><span> : </span><span class="phpdocumentor-signature__response_type">bool</span></code>
+
+    <div class="phpdocumentor-label-line">
+        </div>
+    
+    
+        <h5 class="phpdocumentor-argument-list__heading">Parameters</h5>
+    <dl class="phpdocumentor-argument-list">
+                    <dt class="phpdocumentor-argument-list__entry">
+                <span class="phpdocumentor-argument-list__argument__name">$slug</span>
+                : <span class="phpdocumentor-argument-list__argument__type">string</span>
+                            </dt>
+            <dd class="phpdocumentor-argument-list__definition">
+                    <section class="phpdocumentor-description"><p>Plugin slug.</p>
+</section>
+
+            </dd>
+            </dl>
+
+    
+
+        
+    
+            <section>
+        <h5 class="phpdocumentor-return-value__heading">Return values</h5>
+        <span class="phpdocumentor-signature__response_type">bool</span>
+            </section>
+
+</article>
+                    <article
+        class="phpdocumentor-element
+            -method
+            -private
+                                                        "
+>
     <h4 class="phpdocumentor-element__name" id="method_is_leader">
         is_leader()
         <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_leader" class="headerlink"><i class="fas fa-link"></i></a>
@@ -2289,7 +2607,7 @@ or 'action' (install, update, details modal).</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">266</span>
+    <span class="phpdocumentor-element-found-in__line">298</span>
 
     </aside>
 
@@ -2324,6 +2642,63 @@ has registered, and the answer must settle once they have.</p>
             -private
                                                         "
 >
+    <h4 class="phpdocumentor-element__name" id="method_is_named_in_cli_update">
+        is_named_in_cli_update()
+        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_named_in_cli_update" class="headerlink"><i class="fas fa-link"></i></a>
+
+    </h4>
+    <aside class="phpdocumentor-element-found-in">
+    <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
+    :
+    <span class="phpdocumentor-element-found-in__line">1131</span>
+
+    </aside>
+
+        <p class="phpdocumentor-summary">Whether this process is `wp plugin update &lt;plugin&gt;...` and names this plugin.</p>
+
+    <code class="phpdocumentor-code phpdocumentor-signature ">
+    <span class="phpdocumentor-signature__visibility">private</span>
+                    <span class="phpdocumentor-signature__name">is_named_in_cli_update</span><span>(</span><span class="phpdocumentor-signature__argument"><span class="phpdocumentor-signature__argument__type">string&nbsp;</span><span class="phpdocumentor-signature__argument__name">$file</span></span><span>)</span><span> : </span><span class="phpdocumentor-signature__response_type">bool</span></code>
+
+    <div class="phpdocumentor-label-line">
+        </div>
+    
+        <section class="phpdocumentor-description"><p>WP-CLI answers &quot;already updated&quot; for a plugin without a row, also when a
+failed fetch is the only reason. Not for --all, which is what scheduled
+scripts run and which keeps the limits of a read; not for --dry-run, which
+would list the row that only carries the error message; not for --version,
+which installs from wordpress.org.</p>
+</section>
+
+        <h5 class="phpdocumentor-argument-list__heading">Parameters</h5>
+    <dl class="phpdocumentor-argument-list">
+                    <dt class="phpdocumentor-argument-list__entry">
+                <span class="phpdocumentor-argument-list__argument__name">$file</span>
+                : <span class="phpdocumentor-argument-list__argument__type">string</span>
+                            </dt>
+            <dd class="phpdocumentor-argument-list__definition">
+                    <section class="phpdocumentor-description"><p>Plugin file.</p>
+</section>
+
+            </dd>
+            </dl>
+
+    
+
+        
+    
+            <section>
+        <h5 class="phpdocumentor-return-value__heading">Return values</h5>
+        <span class="phpdocumentor-signature__response_type">bool</span>
+            </section>
+
+</article>
+                    <article
+        class="phpdocumentor-element
+            -method
+            -private
+                                                        "
+>
     <h4 class="phpdocumentor-element__name" id="method_is_plugin_loaded">
         is_plugin_loaded()
         <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_plugin_loaded" class="headerlink"><i class="fas fa-link"></i></a>
@@ -2332,7 +2707,7 @@ has registered, and the answer must settle once they have.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">426</span>
+    <span class="phpdocumentor-element-found-in__line">458</span>
 
     </aside>
 
@@ -2387,7 +2762,7 @@ loaded must be served like an inactive one.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">1206</span>
+    <span class="phpdocumentor-element-found-in__line">1431</span>
 
     </aside>
 
@@ -2430,6 +2805,65 @@ loaded must be served like an inactive one.</p>
             -private
                                                         "
 >
+    <h4 class="phpdocumentor-element__name" id="method_is_update_requested">
+        is_update_requested()
+        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_update_requested" class="headerlink"><i class="fas fa-link"></i></a>
+
+    </h4>
+    <aside class="phpdocumentor-element-found-in">
+    <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
+    :
+    <span class="phpdocumentor-element-found-in__line">1098</span>
+
+    </aside>
+
+        <p class="phpdocumentor-summary">Whether this request is an update of this plugin that someone clicked, or
+named on the command line of WP-CLI.</p>
+
+    <code class="phpdocumentor-code phpdocumentor-signature ">
+    <span class="phpdocumentor-signature__visibility">private</span>
+                    <span class="phpdocumentor-signature__name">is_update_requested</span><span>(</span><span class="phpdocumentor-signature__argument"><span class="phpdocumentor-signature__argument__type">string&nbsp;</span><span class="phpdocumentor-signature__argument__name">$file</span></span><span>)</span><span> : </span><span class="phpdocumentor-signature__response_type">bool</span></code>
+
+    <div class="phpdocumentor-label-line">
+        </div>
+    
+        <section class="phpdocumentor-description"><p>Core deletes the stored update data after every update, failed ones
+included. After a failed fetch the row is therefore gone when the button is
+clicked again, and as a normal read may not ask for the manifest yet, that
+click would never reach the gate. Core checks nonce and capability itself
+before it installs anything; here the request only decides whether the
+manifest is asked for.</p>
+</section>
+
+        <h5 class="phpdocumentor-argument-list__heading">Parameters</h5>
+    <dl class="phpdocumentor-argument-list">
+                    <dt class="phpdocumentor-argument-list__entry">
+                <span class="phpdocumentor-argument-list__argument__name">$file</span>
+                : <span class="phpdocumentor-argument-list__argument__type">string</span>
+                            </dt>
+            <dd class="phpdocumentor-argument-list__definition">
+                    <section class="phpdocumentor-description"><p>Plugin file.</p>
+</section>
+
+            </dd>
+            </dl>
+
+    
+
+        
+    
+            <section>
+        <h5 class="phpdocumentor-return-value__heading">Return values</h5>
+        <span class="phpdocumentor-signature__response_type">bool</span>
+            </section>
+
+</article>
+                    <article
+        class="phpdocumentor-element
+            -method
+            -private
+                                                        "
+>
     <h4 class="phpdocumentor-element__name" id="method_is_vcs_checkout">
         is_vcs_checkout()
         <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_vcs_checkout" class="headerlink"><i class="fas fa-link"></i></a>
@@ -2438,7 +2872,7 @@ loaded must be served like an inactive one.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">450</span>
+    <span class="phpdocumentor-element-found-in__line">482</span>
 
     </aside>
 
@@ -2498,7 +2932,7 @@ install; only the plugin's own checkout is protected.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">1242</span>
+    <span class="phpdocumentor-element-found-in__line">1467</span>
 
     </aside>
 
@@ -2545,7 +2979,7 @@ install; only the plugin's own checkout is protected.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">535</span>
+    <span class="phpdocumentor-element-found-in__line">567</span>
 
     </aside>
 
@@ -2588,7 +3022,7 @@ may (they pass $context 'action').</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">478</span>
+    <span class="phpdocumentor-element-found-in__line">510</span>
 
     </aside>
 
@@ -2639,7 +3073,7 @@ may (they pass $context 'action').</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">378</span>
+    <span class="phpdocumentor-element-found-in__line">410</span>
 
     </aside>
 
@@ -2690,7 +3124,7 @@ during init and a transient read can happen in between.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">674</span>
+    <span class="phpdocumentor-element-found-in__line">823</span>
 
     </aside>
 
@@ -2704,7 +3138,10 @@ during init and a transient read can happen in between.</p>
         </div>
     
         <section class="phpdocumentor-description"><p>Anything else is never handed to WordPress, so the checksum gate always
-recognises what this class emits.</p>
+recognises what this class emits. Checked as text only, because this runs on
+every read of the update transient: the pattern fixes scheme, host, owner,
+repository and file name, and download_url() lets wp_http_validate_url()
+check the resolved address before it requests anything.</p>
 </section>
 
         <h5 class="phpdocumentor-argument-list__heading">Parameters</h5>
@@ -2737,9 +3174,48 @@ recognises what this class emits.</p>
         <h5 class="phpdocumentor-return-value__heading">Return values</h5>
         <span class="phpdocumentor-signature__response_type">string</span>
                     &mdash;
-                <section class="phpdocumentor-description"><p>Validated URL or ''.</p>
+                <section class="phpdocumentor-description"><p>Release asset URL or ''.</p>
 </section>
 
+            </section>
+
+</article>
+                    <article
+        class="phpdocumentor-element
+            -method
+            -private
+                                                        "
+>
+    <h4 class="phpdocumentor-element__name" id="method_recheck">
+        recheck()
+        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_recheck" class="headerlink"><i class="fas fa-link"></i></a>
+
+    </h4>
+    <aside class="phpdocumentor-element-found-in">
+    <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
+    :
+    <span class="phpdocumentor-element-found-in__line">765</span>
+
+    </aside>
+
+        <p class="phpdocumentor-summary">State of the last &quot;Check again&quot;, read once per request.</p>
+
+    <code class="phpdocumentor-code phpdocumentor-signature ">
+    <span class="phpdocumentor-signature__visibility">private</span>
+                    <span class="phpdocumentor-signature__name">recheck</span><span>(</span><span>)</span><span> : </span><span class="phpdocumentor-signature__response_type">array{at: int, due: list<string>}</span></code>
+
+    <div class="phpdocumentor-label-line">
+        </div>
+    
+    
+    
+    
+
+        
+    
+            <section>
+        <h5 class="phpdocumentor-return-value__heading">Return values</h5>
+        <span class="phpdocumentor-signature__response_type">array{at: int, due: list<string>}</span>
             </section>
 
 </article>
@@ -2757,7 +3233,7 @@ recognises what this class emits.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">205</span>
+    <span class="phpdocumentor-element-found-in__line">237</span>
 
     </aside>
 
@@ -2792,7 +3268,7 @@ recognises what this class emits.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">230</span>
+    <span class="phpdocumentor-element-found-in__line">262</span>
 
     </aside>
 
@@ -2836,7 +3312,7 @@ broken entry cannot break this copy.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">657</span>
+    <span class="phpdocumentor-element-found-in__line">802</span>
 
     </aside>
 
@@ -2844,7 +3320,7 @@ broken entry cannot break this copy.</p>
 
     <code class="phpdocumentor-code phpdocumentor-signature ">
     <span class="phpdocumentor-signature__visibility">private</span>
-                    <span class="phpdocumentor-signature__name">remember_failure</span><span>(</span><span class="phpdocumentor-signature__argument"><span class="phpdocumentor-signature__argument__type">string&nbsp;</span><span class="phpdocumentor-signature__argument__name">$cache_key</span></span><span class="phpdocumentor-signature__argument"><span>, </span><span class="phpdocumentor-signature__argument__type">bool&nbsp;</span><span class="phpdocumentor-signature__argument__name">$host_wide</span></span><span>)</span><span> : </span><span class="phpdocumentor-signature__response_type">void</span></code>
+                    <span class="phpdocumentor-signature__name">remember_failure</span><span>(</span><span class="phpdocumentor-signature__argument"><span class="phpdocumentor-signature__argument__type">string&nbsp;</span><span class="phpdocumentor-signature__argument__name">$cache_key</span></span><span class="phpdocumentor-signature__argument"><span>, </span><span class="phpdocumentor-signature__argument__type">bool&nbsp;</span><span class="phpdocumentor-signature__argument__name">$host_wide</span></span><span class="phpdocumentor-signature__argument"><span>, </span><span class="phpdocumentor-signature__argument__type">bool&nbsp;</span><span class="phpdocumentor-signature__argument__name">$action</span></span><span>)</span><span> : </span><span class="phpdocumentor-signature__response_type">void</span></code>
 
     <div class="phpdocumentor-label-line">
         </div>
@@ -2873,6 +3349,15 @@ instead of re-running it (and its timeout) on every page load.</p>
 </section>
 
             </dd>
+                    <dt class="phpdocumentor-argument-list__entry">
+                <span class="phpdocumentor-argument-list__argument__name">$action</span>
+                : <span class="phpdocumentor-argument-list__argument__type">bool</span>
+                            </dt>
+            <dd class="phpdocumentor-argument-list__definition">
+                    <section class="phpdocumentor-description"><p>Whether an action asked, not the rendering of update data.</p>
+</section>
+
+            </dd>
             </dl>
 
     
@@ -2895,7 +3380,7 @@ instead of re-running it (and its timeout) on every page load.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">1196</span>
+    <span class="phpdocumentor-element-found-in__line">1421</span>
 
     </aside>
 
@@ -2938,6 +3423,64 @@ instead of re-running it (and its timeout) on every page load.</p>
             -private
                                                         "
 >
+    <h4 class="phpdocumentor-element__name" id="method_set_recheck">
+        set_recheck()
+        <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_set_recheck" class="headerlink"><i class="fas fa-link"></i></a>
+
+    </h4>
+    <aside class="phpdocumentor-element-found-in">
+    <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
+    :
+    <span class="phpdocumentor-element-found-in__line">786</span>
+
+    </aside>
+
+        <p class="phpdocumentor-summary">Store the state of &quot;Check again&quot;.</p>
+
+    <code class="phpdocumentor-code phpdocumentor-signature ">
+    <span class="phpdocumentor-signature__visibility">private</span>
+                    <span class="phpdocumentor-signature__name">set_recheck</span><span>(</span><span class="phpdocumentor-signature__argument"><span class="phpdocumentor-signature__argument__type">int&nbsp;</span><span class="phpdocumentor-signature__argument__name">$at</span></span><span class="phpdocumentor-signature__argument"><span>, </span><span class="phpdocumentor-signature__argument__type">array&lt;string|int, string&gt;&nbsp;</span><span class="phpdocumentor-signature__argument__name">$due</span></span><span>)</span><span> : </span><span class="phpdocumentor-signature__response_type">void</span></code>
+
+    <div class="phpdocumentor-label-line">
+        </div>
+    
+        <section class="phpdocumentor-description"><p>Kept for a day: no cached manifest lives much longer anyway.</p>
+</section>
+
+        <h5 class="phpdocumentor-argument-list__heading">Parameters</h5>
+    <dl class="phpdocumentor-argument-list">
+                    <dt class="phpdocumentor-argument-list__entry">
+                <span class="phpdocumentor-argument-list__argument__name">$at</span>
+                : <span class="phpdocumentor-argument-list__argument__type">int</span>
+                            </dt>
+            <dd class="phpdocumentor-argument-list__definition">
+                    <section class="phpdocumentor-description"><p>Time of the click.</p>
+</section>
+
+            </dd>
+                    <dt class="phpdocumentor-argument-list__entry">
+                <span class="phpdocumentor-argument-list__argument__name">$due</span>
+                : <span class="phpdocumentor-argument-list__argument__type">array&lt;string|int, string&gt;</span>
+                            </dt>
+            <dd class="phpdocumentor-argument-list__definition">
+                    <section class="phpdocumentor-description"><p>Slugs still to be fetched.</p>
+</section>
+
+            </dd>
+            </dl>
+
+    
+
+        
+    
+    
+</article>
+                    <article
+        class="phpdocumentor-element
+            -method
+            -private
+                                                        "
+>
     <h4 class="phpdocumentor-element__name" id="method_text">
         text()
         <a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_text" class="headerlink"><i class="fas fa-link"></i></a>
@@ -2946,7 +3489,7 @@ instead of re-running it (and its timeout) on every page load.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">499</span>
+    <span class="phpdocumentor-element-found-in__line">531</span>
 
     </aside>
 
@@ -3010,7 +3553,7 @@ every admin page.</p>
     <aside class="phpdocumentor-element-found-in">
     <abbr class="phpdocumentor-element-found-in__file" title="includes/class-plugin-updater.php"><a href="files/includes-class-plugin-updater.html"><abbr title="includes/class-plugin-updater.php">class-plugin-updater.php</abbr></a></abbr>
     :
-    <span class="phpdocumentor-element-found-in__line">512</span>
+    <span class="phpdocumentor-element-found-in__line">544</span>
 
     </aside>
 
@@ -3085,6 +3628,8 @@ every admin page.</p>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_PACKAGE_PATTERN">PACKAGE_PATTERN</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_PLUGIN_URI_PATTERN">PLUGIN_URI_PATTERN</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_READ_FETCH_BUDGET">READ_FETCH_BUDGET</a></li>
+                                                    <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_RECHECK_KEY">RECHECK_KEY</a></li>
+                                                    <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_RECHECK_SECONDS">RECHECK_SECONDS</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_REGISTRY">REGISTRY</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_SLOW_FETCH_SECONDS">SLOW_FETCH_SECONDS</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_SLUG_PATTERN">SLUG_PATTERN</a></li>
@@ -3094,9 +3639,11 @@ every admin page.</p>
                             <li class="phpdocumentor-on-this-page-section__title">Properties</li>
                 <li>
                     <ul class="phpdocumentor-list -clean">
+                                                    <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_asked">$asked</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_cache_key">$cache_key</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_current_version">$current_version</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_discovered">$discovered</a></li>
+                                                    <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_host_failed">$host_failed</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_leader_for_size">$leader_for_size</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_leader_id">$leader_id</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_manifest_url">$manifest_url</a></li>
@@ -3105,7 +3652,7 @@ every admin page.</p>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_plugin_file">$plugin_file</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_plugin_slug">$plugin_slug</a></li>
                                                     <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_read_fetches">$read_fetches</a></li>
-                                                    <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_validated_urls">$validated_urls</a></li>
+                                                    <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_recheck">$recheck</a></li>
                                             </ul>
                 </li>
             
@@ -3113,6 +3660,7 @@ every admin page.</p>
             <li>
                 <ul class="phpdocumentor-list -clean">
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method___construct">__construct()</a></li>
+                                            <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_check_again">check_again()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_check_update">check_update()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_clear_cache">clear_cache()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_forget_members">forget_members()</a></li>
@@ -3127,19 +3675,24 @@ every admin page.</p>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_get_remote_manifest">get_remote_manifest()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_icons">icons()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_background">is_background()</a></li>
+                                            <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_due">is_due()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_leader">is_leader()</a></li>
+                                            <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_named_in_cli_update">is_named_in_cli_update()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_plugin_loaded">is_plugin_loaded()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_registered_file">is_registered_file()</a></li>
+                                            <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_update_requested">is_update_requested()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_vcs_checkout">is_vcs_checkout()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_log">log()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_may_fetch_on_read">may_fetch_on_read()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_member_by_folder">member_by_folder()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_members">members()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_package_url">package_url()</a></li>
+                                            <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_recheck">recheck()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_register">register()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_registry">registry()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_remember_failure">remember_failure()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_runs_old_copy">runs_old_copy()</a></li>
+                                            <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_set_recheck">set_recheck()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_text">text()</a></li>
                                             <li class=""><a href="classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_url">url()</a></li>
                                     </ul>

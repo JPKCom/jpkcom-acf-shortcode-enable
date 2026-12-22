@@ -137,6 +137,17 @@ WordPress Version: 6.9+ (matches the plugin header)</p>
                 <span class="phpdocumentor-tag__name">since</span>
             </dt>
                             <dd class="phpdocumentor-tag-list__definition">
+                                            <span class="phpdocumentor-tag-link">1.5.2</span>
+                                                                                                            <section class="phpdocumentor-description"><p>No DNS lookup outside a real request (every copy resolved the
+manifest host once per page view); an install, an update (clicked
+or <code class="prettyprint">wp plugin update &lt;plugin&gt;</code>) and the details window ask again
+after a failed fetch and report an unreachable manifest as such,
+not as a security problem; &quot;Check again&quot; on the Updates screen
+fetches the manifests again</p>
+</section>
+
+                                    </dd>
+                            <dd class="phpdocumentor-tag-list__definition">
                                             <span class="phpdocumentor-tag-link">1.5.1</span>
                                                                                                             <section class="phpdocumentor-description"><p>A plugin directory whose <code class="prettyprint">.git</code> is a file (Git worktree or
 submodule) counts as a version-control checkout, as in

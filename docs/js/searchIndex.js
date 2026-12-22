@@ -91,6 +91,26 @@ Search.appendIndex(
             "summary": "Fetch\u0020and\u0020decode\u0020a\u0020remote\u0020manifest\u0020file.",
             "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_get_remote_manifest"
         },                {
+            "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003Acheck_again\u0028\u0029",
+            "name": "check_again",
+            "summary": "\u0022Check\u0020again\u0022\u0020on\u0020the\u0020Updates\u0020screen\u003A\u0020ask\u0020for\u0020every\u0020member\u0027s\u0020manifest\u0020now.",
+            "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_check_again"
+        },                {
+            "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003Ais_due\u0028\u0029",
+            "name": "is_due",
+            "summary": "Whether\u0020\u0022Check\u0020again\u0022\u0020asked\u0020for\u0020this\u0020manifest\u0020and\u0020it\u0020was\u0020not\u0020fetched\u0020since.",
+            "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_due"
+        },                {
+            "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003A\u0024recheck",
+            "name": "recheck",
+            "summary": "",
+            "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_recheck"
+        },                {
+            "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003Aset_recheck\u0028\u0029",
+            "name": "set_recheck",
+            "summary": "Store\u0020the\u0020state\u0020of\u0020\u0022Check\u0020again\u0022.",
+            "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_set_recheck"
+        },                {
             "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003Aremember_failure\u0028\u0029",
             "name": "remember_failure",
             "summary": "Back\u0020off\u0020after\u0020a\u0020failed\u0020manifest\u0020fetch.",
@@ -115,6 +135,16 @@ Search.appendIndex(
             "name": "check_update",
             "summary": "Inject\u0020update\u0020information\u0020for\u0020every\u0020family\u0020member.",
             "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_check_update"
+        },                {
+            "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003Ais_update_requested\u0028\u0029",
+            "name": "is_update_requested",
+            "summary": "Whether\u0020this\u0020request\u0020is\u0020an\u0020update\u0020of\u0020this\u0020plugin\u0020that\u0020someone\u0020clicked,\u0020or\nnamed\u0020on\u0020the\u0020command\u0020line\u0020of\u0020WP\u002DCLI.",
+            "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_update_requested"
+        },                {
+            "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003Ais_named_in_cli_update\u0028\u0029",
+            "name": "is_named_in_cli_update",
+            "summary": "Whether\u0020this\u0020process\u0020is\u0020\u0060wp\u0020plugin\u0020update\u0020\u003Cplugin\u003E...\u0060\u0020and\u0020names\u0020this\u0020plugin.",
+            "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#method_is_named_in_cli_update"
         },                {
             "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003Aentry\u0028\u0029",
             "name": "entry",
@@ -198,13 +228,23 @@ Search.appendIndex(
         },                {
             "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003AREAD_FETCH_BUDGET",
             "name": "READ_FETCH_BUDGET",
-            "summary": "Uncached\u0020manifest\u0020fetches\u0020allowed\u0020per\u0020request\u0020while\u0020rendering\u0020update\u0020data.",
+            "summary": "Manifest\u0020fetches\u0020allowed\u0020per\u0020request\u0020while\u0020rendering\u0020update\u0020data.",
             "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_READ_FETCH_BUDGET"
         },                {
             "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003ASLOW_FETCH_SECONDS",
             "name": "SLOW_FETCH_SECONDS",
             "summary": "A\u0020successful\u0020fetch\u0020slower\u0020than\u0020this\u0020\u0028seconds\u0029\u0020also\u0020trips\u0020the\u0020host\u0020breaker.",
             "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_SLOW_FETCH_SECONDS"
+        },                {
+            "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003ARECHECK_SECONDS",
+            "name": "RECHECK_SECONDS",
+            "summary": "\u0022Check\u0020again\u0022\u0020starts\u0020no\u0020further\u0020fetch\u0020after\u0020this\u0020many\u0020seconds.\u0020The\u0020value\u0020is\nwhat\u0020a\u0020cold\u0020read\u0020may\u0020already\u0020take\u0020before\u0020its\u0020last\u0020fetch\u003A\u0020READ_FETCH_BUDGET\u0020\u002D\u00201\nfetches\u0020just\u0020below\u0020SLOW_FETCH_SECONDS.",
+            "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_RECHECK_SECONDS"
+        },                {
+            "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003ARECHECK_KEY",
+            "name": "RECHECK_KEY",
+            "summary": "Site\u0020transient\u0020with\u0020the\u0020state\u0020of\u0020\u0022Check\u0020again\u0022\u003A\u0020\u0060at\u0060\u0020\u0028time\u0020of\u0020the\u0020click\u0029\nand\u0020\u0060due\u0060\u0020\u0028slugs\u0020whose\u0020cached\u0020manifest\u0020still\u0020has\u0020to\u0020be\u0020replaced\u0029.",
+            "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#constant_RECHECK_KEY"
         },                {
             "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003A\u0024plugin_slug",
             "name": "plugin_slug",
@@ -251,10 +291,15 @@ Search.appendIndex(
             "summary": "",
             "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_read_fetches"
         },                {
-            "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003A\u0024validated_urls",
-            "name": "validated_urls",
+            "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003A\u0024host_failed",
+            "name": "host_failed",
             "summary": "",
-            "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_validated_urls"
+            "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_host_failed"
+        },                {
+            "fqsen": "\\JPKComAcfShortcodeEnableGitUpdate\\JPKComGitPluginUpdater\u003A\u003A\u0024asked",
+            "name": "asked",
+            "summary": "",
+            "url": "classes/JPKComAcfShortcodeEnableGitUpdate-JPKComGitPluginUpdater.html#property_asked"
         },                {
             "fqsen": "\\JPKCOM_ACF_SHORTCODE_ENABLE_VERSION",
             "name": "JPKCOM_ACF_SHORTCODE_ENABLE_VERSION",

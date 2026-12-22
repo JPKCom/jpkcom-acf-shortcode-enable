@@ -3,7 +3,7 @@
 **Plugin Name:** JPKCom ACF (Pro) Enable Shortcode  
 **Plugin URI:** https://github.com/JPKCom/jpkcom-acf-shortcode-enable  
 **Description:** Shortcodes can be used within a WYSIWYG to display another field’s value.  
-**Version:** 2.0.13  
+**Version:** 2.0.14  
 **Author:** Jean Pierre Kolb <jpk@jpkc.com>  
 **Author URI:** https://www.jpkc.com  
 **Contributors:** JPKCom  
@@ -12,7 +12,7 @@
 **Requires at least:** 6.9  
 **Tested up to:** 7.2  
 **Requires PHP:** 8.3  
-**Stable tag:** 2.0.13  
+**Stable tag:** 2.0.14  
 **License:** GPL-2.0-or-later  
 **License URI:** https://www.gnu.org/licenses/gpl-2.0.html  
 **Update URI:** https://github.com/JPKCom/jpkcom-acf-shortcode-enable
@@ -26,17 +26,42 @@ Shortcodes can be used within a WYSIWYG to display another field’s value.
 
 ACF disables the `[acf]` shortcode by default on any installation whose ACF was first activated on version 6.3 or later. This plugin turns it back on, and keeps it on: the setting is filtered on every read, so a later change from elsewhere cannot quietly switch it off again. On block themes it additionally lifts ACF's separate restriction that otherwise limits the shortcode to post content, so `[acf]` also works in template parts, widgets and blocks outside the content flow.
 
-If your ACF installation predates 6.3, the shortcode is already enabled and this plugin changes nothing.
+If ACF was first activated on the site with a version before 6.3, the shortcode is already enabled. Two effects of this plugin remain there: it lifts the restriction on block themes, and it keeps the setting on in code.
+
+Since version 6.8.12, ACF has a switch of its own for the shortcode under **ACF → Settings** ("ACF Shortcode"). While this plugin is active, the switch is locked and marked "Managed via code", so the shortcode cannot be turned off there. On a classic theme with a current ACF, that switch alone does the same as this plugin; the plugin is still useful on block themes, with an older ACF, and to keep the setting independent of the database.
 
 **Please note:** both of these are hardening defaults that ACF introduced deliberately. Enabling the shortcode is the point of this plugin — but it is worth deciding per site. ACF's output escaping is left untouched.
 
-Verified against **ACF Pro 6.8.6**.
+Verified against **ACF Pro 6.8.13.1**.
 
 For more details visit: https://www.advancedcustomfields.com/resources/shortcode/
 
 ### Requirements for a shortcode to actually output something
 
-Enabling the shortcode is necessary but not sufficient. ACF additionally requires that the field is **registered** (a bare post meta value is not enough — ACF resolves the name through its `_fieldname` reference row), that the field type supports bindings, and that the referenced post is publicly viewable. Previews need the `publish_posts` capability. When one of these is not met the shortcode outputs nothing, silently.
+Enabling the shortcode is necessary but not sufficient. ACF applies further conditions. When one of them is not met, the shortcode outputs nothing, silently; only in a preview ACF shows a message.
+
+For every field:
+
+- The field is **registered** (a bare post meta value is not enough: ACF resolves the name through its `_fieldname` reference row).
+- The field type supports bindings, and "Allow Access to Value in Editor UI" is not switched off for the field. Password fields never output anything (since ACF 6.8.13).
+- A post named with `post_id` is publicly viewable. Fields of a password-protected post appear only after the password has been entered. Fields of WooCommerce orders never appear (since ACF 6.8.13).
+- User fields only output the user ID, no name or e-mail address (since ACF 6.8.11).
+- A field cannot be displayed inside its own value (since ACF 6.8.13).
+- Previews need the `publish_posts` capability.
+
+For fields that do not belong to a post or term, i.e. options pages, users, comments and sites, **since ACF 6.8.13**:
+
+- **Inside the value of another field, such as a WYSIWYG field, they output nothing**, no matter who wrote the text. Fields of the same post still work there.
+- **In post content they need an author with the `edit_others_posts` capability**, by default an editor or administrator. In a post by an author or contributor they output nothing. Users can display fields of their own profile.
+- Comment and site fields additionally need "Allow Access to Value in Editor UI" switched on explicitly in the field settings.
+
+If text on your site lost values of an options page with the update to ACF 6.8.13, this is the reason. ACF introduced these checks so that users with few rights cannot publish data of the whole site, and this plugin leaves them on. If only people you trust edit the WYSIWYG fields of a site, you can allow such fields there again:
+
+```php
+add_filter( 'acf/shortcode/prevent_access_in_field_values', '__return_false' );
+```
+
+This applies to every WYSIWYG field and every author on the site: anyone who can edit one can then display any options page or user field that has a name they know. The filter does not cover shortcodes in the content of posts by authors and contributors; that check has a filter of its own, `acf/shortcode/cross_object_capability`.
 
 
 ### Documentation
@@ -54,6 +79,14 @@ Enabling the shortcode is necessary but not sufficient. ACF additionally require
 
 
 ## Changelog
+
+### 2.0.14
+* Docs: ACF 6.8.13 added checks that make the shortcode output nothing in cases where it worked before, most notably options page fields inside a WYSIWYG field. The README lists them and names ACF's filters for sites that need the old behaviour. The plugin does not switch these checks off
+* Docs: corrected the statement that the plugin changes nothing if ACF was first activated before version 6.3. It still lifts the restriction on block themes, and since ACF 6.8.12 it locks the new switch "ACF Shortcode" under ACF → Settings
+* Verified against ACF Pro 6.8.13.1 on WordPress 7.2. Apart from the updater, the code is unchanged
+* Fixed: every JPKCom plugin looked up the address of the update server on every page view. That normally takes milliseconds, but while the name service (DNS) of the server did not answer, each plugin delayed every page by up to ten seconds. The lookup now only happens when updates are actually requested (updater 1.5.2)
+* Fixed: after a failed request to the update server, "View details" and a clicked update of a JPKCom plugin were refused for up to an hour with a message about a failed security verification, and `wp plugin update <plugin>` answered "already updated". All three now ask the server again, and say that the update information is not available if that is the reason; `wp plugin update <plugin>` then ends with an error (exit code 1) instead of success. The checksum check of every package is unchanged
+* Added: "Check again" on the Updates screen now also asks for new versions of the JPKCom plugins. Until now a new release could take up to 30 hours to appear there
 
 ### 2.0.13
 * Fixed: a JPKCom plugin installed as a Git worktree or submodule, where `.git` is a file rather than a folder, is now recognised as a version-control checkout and is no longer offered the release package, which would have replaced the working tree. WordPress 7.2's own automatic updater checks the same way (updater 1.5.1)

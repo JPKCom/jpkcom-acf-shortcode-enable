@@ -8,25 +8,73 @@ off again. On block themes it additionally lifts ACF’s separate
 restriction that otherwise limits the shortcode to post content, so
 <code>[acf]</code> also works in template parts, widgets and blocks
 outside the content flow.</p>
-<p>If your ACF installation predates 6.3, the shortcode is already
-enabled and this plugin changes nothing.</p>
+<p>If ACF was first activated on the site with a version before 6.3, the
+shortcode is already enabled. Two effects of this plugin remain there:
+it lifts the restriction on block themes, and it keeps the setting on in
+code.</p>
+<p>Since version 6.8.12, ACF has a switch of its own for the shortcode
+under <strong>ACF → Settings</strong> (“ACF Shortcode”). While this
+plugin is active, the switch is locked and marked “Managed via code”, so
+the shortcode cannot be turned off there. On a classic theme with a
+current ACF, that switch alone does the same as this plugin; the plugin
+is still useful on block themes, with an older ACF, and to keep the
+setting independent of the database.</p>
 <p><strong>Please note:</strong> both of these are hardening defaults
 that ACF introduced deliberately. Enabling the shortcode is the point of
 this plugin — but it is worth deciding per site. ACF’s output escaping
 is left untouched.</p>
-<p>Verified against <strong>ACF Pro 6.8.6</strong>.</p>
+<p>Verified against <strong>ACF Pro 6.8.13.1</strong>.</p>
 <p>For more details visit:
 https://www.advancedcustomfields.com/resources/shortcode/</p>
 <h3
 id="requirements-for-a-shortcode-to-actually-output-something">Requirements
 for a shortcode to actually output something</h3>
-<p>Enabling the shortcode is necessary but not sufficient. ACF
-additionally requires that the field is <strong>registered</strong> (a
-bare post meta value is not enough — ACF resolves the name through its
-<code>_fieldname</code> reference row), that the field type supports
-bindings, and that the referenced post is publicly viewable. Previews
-need the <code>publish_posts</code> capability. When one of these is not
-met the shortcode outputs nothing, silently.</p>
+<p>Enabling the shortcode is necessary but not sufficient. ACF applies
+further conditions. When one of them is not met, the shortcode outputs
+nothing, silently; only in a preview ACF shows a message.</p>
+<p>For every field:</p>
+<ul>
+<li>The field is <strong>registered</strong> (a bare post meta value is
+not enough: ACF resolves the name through its <code>_fieldname</code>
+reference row).</li>
+<li>The field type supports bindings, and “Allow Access to Value in
+Editor UI” is not switched off for the field. Password fields never
+output anything (since ACF 6.8.13).</li>
+<li>A post named with <code>post_id</code> is publicly viewable. Fields
+of a password-protected post appear only after the password has been
+entered. Fields of WooCommerce orders never appear (since ACF
+6.8.13).</li>
+<li>User fields only output the user ID, no name or e-mail address
+(since ACF 6.8.11).</li>
+<li>A field cannot be displayed inside its own value (since ACF
+6.8.13).</li>
+<li>Previews need the <code>publish_posts</code> capability.</li>
+</ul>
+<p>For fields that do not belong to a post or term, i.e. options pages,
+users, comments and sites, <strong>since ACF 6.8.13</strong>:</p>
+<ul>
+<li><strong>Inside the value of another field, such as a WYSIWYG field,
+they output nothing</strong>, no matter who wrote the text. Fields of
+the same post still work there.</li>
+<li><strong>In post content they need an author with the
+<code>edit_others_posts</code> capability</strong>, by default an editor
+or administrator. In a post by an author or contributor they output
+nothing. Users can display fields of their own profile.</li>
+<li>Comment and site fields additionally need “Allow Access to Value in
+Editor UI” switched on explicitly in the field settings.</li>
+</ul>
+<p>If text on your site lost values of an options page with the update
+to ACF 6.8.13, this is the reason. ACF introduced these checks so that
+users with few rights cannot publish data of the whole site, and this
+plugin leaves them on. If only people you trust edit the WYSIWYG fields
+of a site, you can allow such fields there again:</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode php"><code class="sourceCode php"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>add_filter( <span class="st">&#39;acf/shortcode/prevent_access_in_field_values&#39;</span><span class="ot">,</span> <span class="st">&#39;__return_false&#39;</span> )<span class="ot">;</span></span></code></pre></div>
+<p>This applies to every WYSIWYG field and every author on the site:
+anyone who can edit one can then display any options page or user field
+that has a name they know. The filter does not cover shortcodes in the
+content of posts by authors and contributors; that check has a filter of
+its own, <code>acf/shortcode/cross_object_capability</code>.</p>
 <h3 id="documentation">Documentation</h3>
 <p><strong>API Documentation:</strong> Complete PHPDoc-generated API
 documentation is available at: <a
