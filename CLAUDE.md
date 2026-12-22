@@ -9,13 +9,13 @@ Re-enables ACF (Pro)'s `[acf]` shortcode, which ACF turns off by default, and li
 - **Min PHP:** 8.3 | **Min WP:** 6.9
 - **Network:** not network-only (no `Network:` header)
 
-> **Verified against ACF Pro 6.8.6** (current release at the time of writing, 2026-07-14) and WordPress 7.0.2. Every hook below carries the ACF file and line that consumes it — check those first when an ACF update lands.
+> **Verified against ACF Pro 6.8.13.1** (2026-12-22) and WordPress 7.2; first verified against 6.8.6 and WordPress 7.0.2. Every hook below carries the ACF file and line that consumes it — check those first when an ACF update lands.
 
 ---
 
 ## Why the shortcode is off in the first place
 
-ACF does not simply ship `enable_shortcode => false`. The default is `true`, and ACF then flips it based on when ACF was *first activated* on the site (`acf.php:239-244`):
+ACF does not simply ship `enable_shortcode => false`. The default is `true`, and ACF then flips it based on when ACF was *first activated* on the site (`acf.php:247-253`):
 
 ```php
 $first_activated_version = acf_get_version_when_first_activated();
@@ -26,7 +26,9 @@ if ( $first_activated_version && version_compare( $first_activated_version, '6.3
 }
 ```
 
-So on an installation whose ACF was first activated on **6.3 or later** the shortcode is off and this plugin is what turns it back on. On an older installation it is already on and **this plugin is a no-op**. Worth knowing before hunting for an effect that was never missing. On `posts.ddev.site`, `acf_get_version_when_first_activated()` returns `6.3.6`, so the plugin is load-bearing there — measured: `acf_get_setting( 'enable_shortcode' )` is `true` with the plugin and `false` without it, and the field value appears in the rendered page only with it.
+So on an installation whose ACF was first activated on **6.3 or later** the shortcode is off and this plugin is what turns it back on. On an older installation the setting is already on, but **the plugin is not a no-op there**: it still lifts the block-theme restriction (below), and it locks ACF's own switch. On `posts.ddev.site`, `acf_get_version_when_first_activated()` returns `6.3.6`, so the plugin is load-bearing there — measured: `acf_get_setting( 'enable_shortcode' )` is `true` with the plugin and `false` without it, and the field value appears in the rendered page only with it.
+
+**ACF's own switch (since 6.8.12).** ACF → Settings has a toggle "ACF Shortcode" (`src/Settings_Page/Settings_Page.php:633`, stored as option `acf_enable_shortcode`). Our filter makes `acf_is_setting_managed( 'enable_shortcode' )` true, so the toggle is locked and shows "Managed via code"; with `acf_enable_shortcode = 0` stored, `acf_get_setting()` still returns `true` (measured on 6.8.13.1). Keep both filters: sites rely on them, and the toggle does not cover block themes.
 
 Turning the shortcode on is, by design, taking back a hardening ACF introduced. That is the purpose of the plugin, not an oversight — but it should be a conscious decision per site.
 
@@ -50,11 +52,11 @@ Main file (jpkcom-acf-shortcode-enable.php)
 
 ## Behaviour
 
-| Hook | Consumed by (ACF Pro 6.8.6) | Effect |
+| Hook | Consumed by (ACF Pro 6.8.13.1) | Effect |
 |------|-----------------------------|--------|
 | `acf/init` | — | Writes `enable_shortcode = true` so readers of `acf_raw_setting()` see it |
-| `acf/settings/enable_shortcode` (`PHP_INT_MAX`) | `acf_get_setting()`, `includes/api/api-helpers.php:101` | Reports the shortcode as enabled on **every read**, which is the read `acf_shortcode()` performs |
-| `acf/shortcode/allow_in_block_themes_outside_content` (`PHP_INT_MAX`) | `acf_shortcode()`, `includes/api/api-template.php:1025-1030` | Allows the shortcode outside `the_content` on block themes |
+| `acf/settings/enable_shortcode` (`PHP_INT_MAX`) | `acf_get_setting()`, `includes/api/api-helpers.php:199` | Reports the shortcode as enabled on **every read**, which is the read `acf_shortcode()` performs |
+| `acf/shortcode/allow_in_block_themes_outside_content` (`PHP_INT_MAX`) | `acf_shortcode()`, `includes/api/api-template.php:1026-1031` | Allows the shortcode outside `the_content` on block themes |
 
 The `acf/init` callback is `function_exists()`-guarded and `jpkcom_`-prefixed (renamed from the previous generic `set_acf_settings`) to avoid global-namespace collisions.
 
@@ -62,7 +64,7 @@ The `acf/init` callback is `function_exists()`-guarded and `jpkcom_`-prefixed (r
 
 `acf_shortcode()` reads the setting at render time through `acf_get_setting()`, which applies `acf/settings/enable_shortcode` on every call. A one-shot `acf_update_setting()` on `acf/init` is therefore not authoritative: any later write wins. Measured against 6.8.6 with a competing plugin writing `false` on `acf/init` priority 999 — with only the write, the shortcode stopped rendering; with the filter it kept working. The write is kept because anything reading `acf_raw_setting( 'enable_shortcode' )` bypasses the filter.
 
-Timing is not the problem, and was worth ruling out: `add_shortcode( 'acf', 'acf_shortcode' )` runs unconditionally at include time (`api-template.php:1133`) and the setting is only consulted inside the callback (line 1017), so `acf/init` is early enough.
+Timing is not the problem, and was worth ruling out: `add_shortcode( 'acf', 'acf_shortcode' )` runs unconditionally at include time (`api-template.php:1271`) and the setting is only consulted inside the callback (line 1018), so `acf/init` is early enough.
 
 ### The block-theme restriction, and that we lift it
 
@@ -87,9 +89,23 @@ ACF places several further conditions on the shortcode. All of these bite silent
 - **Only registered fields.** `acf_shortcode()` forces `acf/prevent_access_to_unknown_fields` to `true` for the duration of the call, so a field name with no ACF definition yields nothing.
 - **Resolved through the reference meta.** `acf_maybe_get_field( …, $strict = true )` looks the name up via `acf_get_meta_field()`, i.e. through the `_fieldname` → field-key meta. A value written with a bare `update_post_meta()` and no reference row is invisible to the shortcode, even when `get_field()` returns it.
 - **Only bindings-capable field types** (`acf_field_type_supports( $type, 'bindings', true )`), and only fields whose `allow_in_bindings` is not false.
-- **Only publicly viewable posts**, when a `post_id` other than the current one is passed (`acf/shortcode/prevent_access_to_fields_on_non_public_posts`).
+- **Only publicly viewable posts**, when a `post_id` other than the current one is passed (`acf/shortcode/prevent_access_to_fields_on_non_public_posts`). WooCommerce orders are never public (6.8.13), password-protected posts only after the password (6.8.11).
+- **Fields outside a post or term (options page, user, comment, site), since 6.8.13:**
+  - nothing inside another field's value (`doing_filter( 'acf_the_content' )`), whoever wrote it — `acf/shortcode/prevent_access_in_field_values`;
+  - inside `the_content` only if the post's author has `edit_others_posts` (`edit_user` for the own profile) — `acf/shortcode/cross_object_capability`;
+  - comment and site fields only with `allow_in_bindings` set explicitly — `acf/shortcode/prevent_access_to_non_public_fields`.
+- **No password fields, no field inside its own value** (6.8.13). User fields output only the ID (6.8.11, `acf/bindings/allow_user_data`).
 - **Capability gates:** previews need `publish_posts` (`acf/shortcode/preview_capability`), AJAX requests need `edit_posts` (`acf/ajax/shortcode_capability`).
 - **The value is escaped** unless `acf/shortcode/allow_unsafe_html` is filtered; when ACF strips something it fires `acf/removed_unsafe_html`.
+
+Measured on 6.8.13.1 with an options page field and a user field, the same text in the post content and in a WYSIWYG field:
+
+| Post author | post content | WYSIWYG field | WYSIWYG, `prevent_access_in_field_values` = false |
+|---|---|---|---|
+| administrator, editor | value | **empty** | value |
+| author | **empty** | **empty** | value |
+
+**Decision (2026-12-22): these checks stay on.** They stop low-privileged authors from publishing site-wide data, and 6.8.6 really did print e-mail addresses. The README explains them and names the filters; do not add those filters here, because they would apply to every author on every site that updates.
 
 ---
 
@@ -153,7 +169,7 @@ Triggered by **pushing a `v*` tag**; the workflow creates the GitHub release aut
 - `acf/init` callback prefixed + `function_exists()`-guarded (no collision)
 - No input, no output, no database writes of its own
 - Deliberately reverses two ACF hardening defaults — see the two sections above; that is the plugin's purpose, but it belongs in a per-site decision
-- ACF's own output escaping is left intact: `acf/shortcode/allow_unsafe_html` is **not** filtered here
+- ACF's own output escaping is left intact: `acf/shortcode/allow_unsafe_html` is **not** filtered here, and neither are the access checks of ACF 6.8.13
 - Updater: SHA256 verification + URL validation (audited separately)
 
 ### Plugin dependency

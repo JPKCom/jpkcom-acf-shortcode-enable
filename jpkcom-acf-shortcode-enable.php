@@ -88,7 +88,7 @@ add_action( 'acf/init', 'jpkcom_acf_enable_shortcode' );
  * Keep the `[acf]` shortcode enabled on every read of the setting.
  *
  * `acf_get_setting()` applies an `acf/settings/{$name}` filter on every read
- * (`includes/api/api-helpers.php:101`), and `acf_shortcode()` consults
+ * (`includes/api/api-helpers.php`), and `acf_shortcode()` consults
  * `acf_get_setting( 'enable_shortcode' )` at render time. Filtering the read is
  * therefore authoritative, while the `acf_update_setting()` call above writes
  * the value once on `acf/init` and any later `acf_update_setting(

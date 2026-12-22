@@ -6,7 +6,7 @@
  * touches at load time are stubbed, the plugin file is required, and the
  * recorded registrations are then asserted and the callbacks invoked.
  *
- * The ACF side of each hook was verified by hand against ACF Pro 6.8.6; the
+ * The ACF side of each hook was verified by hand against ACF Pro 6.8.13.1; the
  * file references in the comments point at the code that consumes them.
  *
  * Every case below is red against 2.0.8.
@@ -98,8 +98,8 @@ echo "jpkcom-acf-shortcode-enable: hook regressions\n";
 
 /*
  * 2.0.8 only wrote the setting once on acf/init. acf_get_setting() applies
- * acf/settings/{$name} on every read (includes/api/api-helpers.php:101) and
- * acf_shortcode() consults it at render time (api-template.php:1017), so a later
+ * acf/settings/{$name} on every read (includes/api/api-helpers.php:199) and
+ * acf_shortcode() consults it at render time (api-template.php:1018), so a later
  * acf_update_setting( 'enable_shortcode', false ) from anywhere would win.
  * Measured against ACF Pro 6.8.6: with a competing plugin writing false on
  * acf/init priority 999 the shortcode stopped rendering.
@@ -117,7 +117,7 @@ if ( $setting !== array() ) {
 
 /*
  * On a block theme acf_shortcode() returns nothing unless it runs inside
- * the_content, unless this filter says otherwise (api-template.php:1025-1030).
+ * the_content, unless this filter says otherwise (api-template.php:1026-1031).
  * Without it, enabling the shortcode only worked for post content on an FSE
  * theme - a template part, a widget or a block outside the content flow
  * produced nothing, with no error.
