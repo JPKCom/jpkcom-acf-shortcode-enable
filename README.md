@@ -3,7 +3,7 @@
 **Plugin Name:** JPKCom ACF (Pro) Enable Shortcode  
 **Plugin URI:** https://github.com/JPKCom/jpkcom-acf-shortcode-enable  
 **Description:** Shortcodes can be used within a WYSIWYG to display another field’s value.  
-**Version:** 2.0.13  
+**Version:** 2.0.14  
 **Author:** Jean Pierre Kolb <jpk@jpkc.com>  
 **Author URI:** https://www.jpkc.com  
 **Contributors:** JPKCom  
@@ -12,7 +12,7 @@
 **Requires at least:** 6.9  
 **Tested up to:** 7.2  
 **Requires PHP:** 8.3  
-**Stable tag:** 2.0.13  
+**Stable tag:** 2.0.14  
 **License:** GPL-2.0-or-later  
 **License URI:** https://www.gnu.org/licenses/gpl-2.0.html  
 **Update URI:** https://github.com/JPKCom/jpkcom-acf-shortcode-enable
@@ -80,10 +80,10 @@ This applies to every WYSIWYG field and every author on the site: anyone who can
 
 ## Changelog
 
-### 2.0.14 (unreleased)
+### 2.0.14
 * Docs: ACF 6.8.13 added checks that make the shortcode output nothing in cases where it worked before, most notably options page fields inside a WYSIWYG field. The README lists them and names ACF's filters for sites that need the old behaviour. The plugin does not switch these checks off
 * Docs: corrected the statement that the plugin changes nothing if ACF was first activated before version 6.3. It still lifts the restriction on block themes, and since ACF 6.8.12 it locks the new switch "ACF Shortcode" under ACF → Settings
-* Verified against ACF Pro 6.8.13.1 on WordPress 7.2. No change to the code
+* Verified against ACF Pro 6.8.13.1 on WordPress 7.2. Apart from the updater, the code is unchanged
 * Fixed: every JPKCom plugin looked up the address of the update server on every page view. That normally takes milliseconds, but while the name service (DNS) of the server did not answer, each plugin delayed every page by up to ten seconds. The lookup now only happens when updates are actually requested (updater 1.5.2)
 * Fixed: after a failed request to the update server, "View details" and a clicked update of a JPKCom plugin were refused for up to an hour with a message about a failed security verification, and `wp plugin update <plugin>` answered "already updated". All three now ask the server again, and say that the update information is not available if that is the reason; `wp plugin update <plugin>` then ends with an error (exit code 1) instead of success. The checksum check of every package is unchanged
 * Added: "Check again" on the Updates screen now also asks for new versions of the JPKCom plugins. Until now a new release could take up to 30 hours to appear there
