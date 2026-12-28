@@ -43,7 +43,7 @@ jobs:
 
       # 3. Setup PHP
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962  # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # 2.41.0
         with:
           php-version: '8.3'
           tools: composer
@@ -157,7 +157,7 @@ jobs:
       # If this step or the next one fails, "Re-run failed jobs" completes the
       # release: it builds the same ZIP again and replaces what is already there.
       - name: Upload ZIP and checksum to GitHub release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3  # v3.1.0
         with:
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
