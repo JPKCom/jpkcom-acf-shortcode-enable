@@ -73,11 +73,13 @@ jobs:
           fi
 
           # Styled HTML for the gh-pages website (optional)
-          pandoc README.md -f markdown -t html5 \
-            -s -o gh-pages-html/index.html \
-            --metadata title="Plugin Documentation" \
-            --css https://cdnjs.cloudflare.com/ajax/libs/simpledotcss/2.3.7/simple.min.css \
-            --metadata pagetitle="JPKCom Plugin Docs"
+          # tabindex: Safari cannot scroll a wide code block with the keyboard without it.
+          # lists_without_...: a list right below a line of text is a list, as on GitHub.
+          pandoc README.md -f markdown+lists_without_preceding_blankline -t html5 \
+            --template .github/docs-page.html \
+            --lua-filter .github/docs-page.lua \
+            --css https://jpkcom.github.io/jpkcss/v1/jpkcss-brand.min.css \
+            | sed 's/<pre/<pre tabindex="0"/g' > gh-pages-html/index.html
 
           # Extract sections
           pandoc -f markdown -t html <(awk '/^## Description/{flag=1;next}/^## /{flag=0}flag' README.md) -o gh-pages-json/description.html
